@@ -5,7 +5,8 @@ So every `EvidenceItem` is checked in Python against the tool results recorded b
 research task: its snippet must appear verbatim in one result, and its source (URL or doc_id)
 must appear in that same result. Both sides are normalised the same way first, so harmless
 differences (escaped newlines, spacing, case, Arabic diacritics or presentation forms) don't
-drop real evidence.
+drop real evidence. A long quote may also differ from the source by a few characters (the
+model fixing a PDF typo), but never in a number (DECISIONS #115).
 
 The Researcher answers in a small labelled text format (`source_type:`, `source:`, `claim:`,
 `snippet:`), not JSON: asked for a JSON schema while it had tools, gpt-oss on Groq sometimes
@@ -20,6 +21,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any
 
 from pydantic import ValidationError
@@ -30,6 +32,12 @@ from app.schemas import EvidenceItem, EvidenceSet
 logger = get_logger(__name__)
 
 MIN_SNIPPET_CHARS = 20  # shorter "snippets" ("the GCC") would match almost anything
+FUZZY_MIN_CHARS = 40  # shorter pieces must match exactly: one changed word is a big change
+FUZZY_MIN_RATIO = 0.95  # difflib similarity: at most ~1 changed character in 20 (#115)
+FUZZY_MAX_EDIT = 2  # each difference: at most this many letters, inside one word
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# Words that flip a statement's meaning; a near-quote must have exactly the same ones.
+_NEGATION = re.compile(r"\b(?:not|no|never|none|nor|without|cannot)\b|n't|\b(?:لا|لم|لن|ليس|غير)\b")
 
 _ARABIC_MARKS = re.compile("[ـً-ْٰ]")  # tatweel, harakat, superscript alef
 _JSON_ESCAPES = (("\\n", " "), ("\\t", " "), ("\\r", " "), ('\\"', '"'), ("\\/", "/"))
@@ -64,13 +72,73 @@ def fragments(snippet: str) -> list[str]:
     return [piece for piece in pieces if piece]
 
 
+def _only_small_differences(source: str, quote: str) -> bool:
+    """True if `quote` is `source` with only small in-word changes (a typo fixed).
+
+    Each change is at most FUZZY_MAX_EDIT letters inside a word (never a whole word, a space,
+    a digit or punctuation), and both texts have the same negation words, so "a target" ->
+    "no target", "can" -> "cannot" or "is" -> "isn't" are refused.
+    """
+    # `source` is a slightly wider passage: cut it to the part that lines up with the quote.
+    blocks = [
+        b
+        for b in SequenceMatcher(None, source, quote, autojunk=False).get_matching_blocks()
+        if b.size
+    ]
+    if not blocks:
+        return False
+    source = source[blocks[0].a : blocks[-1].a + blocks[-1].size]
+    if _NEGATION.findall(source) != _NEGATION.findall(quote):
+        return False
+    matcher = SequenceMatcher(None, source, quote, autojunk=False)
+    if matcher.ratio() < FUZZY_MIN_RATIO:
+        return False
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        changed = source[i1:i2] + quote[j1:j2]
+        whole_word = (i1 == 0 or not source[i1 - 1].isalpha()) and (
+            i2 == len(source) or not source[i2].isalpha()
+        )
+        if max(i2 - i1, j2 - j1) > FUZZY_MAX_EDIT or not changed.isalpha() or whole_word:
+            return False
+    return True
+
+
+def _find_piece(text: str, piece: str, start: int) -> int:
+    """Where `piece` ends in `text` (searching from `start`), or -1 if it isn't there.
+
+    Exact match first. A long piece may also match a passage with only small in-word
+    differences, because the model "fixes" PDF extraction typos when quoting ("powe capacity"
+    -> "power capacity") or completes a word cut off at the end of a shortened tool result
+    (DECISIONS #115). Every number in it must still appear unchanged, so an altered figure is
+    never accepted.
+    """
+    found = text.find(piece, start)
+    if found >= 0:
+        return found + len(piece)
+    if len(piece) < FUZZY_MIN_CHARS:
+        return -1
+    anchor = SequenceMatcher(None, text, piece, autojunk=False).find_longest_match(
+        start, len(text), 0, len(piece)
+    )
+    if anchor.size == 0:
+        return -1
+    begin = max(start, anchor.a - anchor.b)  # where the piece would start, aligned on the anchor
+    window = text[max(start, begin - 10) : begin + len(piece) + 10]  # a little extra each side
+    if not _only_small_differences(window, piece):
+        return -1
+    if not set(_NUMBER.findall(piece)) <= set(_NUMBER.findall(window)):
+        return -1
+    return begin + len(piece)
+
+
 def _contains_in_order(text: str, pieces: list[str]) -> bool:
     position = 0
     for piece in pieces:
-        found = text.find(piece, position)
-        if found < 0:
+        position = _find_piece(text, piece, position)
+        if position < 0:
             return False
-        position = found + len(piece)
     return True
 
 

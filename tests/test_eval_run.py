@@ -244,3 +244,27 @@ def test_a_second_eval_exits_before_touching_langfuse(
     monkeypatch.setattr(eval_run, "upload_dataset", must_not_run)
     with single_run(tmp_path / "runs"):
         assert main([]) == EXIT_BUSY
+
+
+def test_transient_failures_are_not_saved_and_old_ones_are_redone(tmp_path: Path) -> None:
+    from app.agents.errors import readable_error
+
+    class RateLimitError(Exception):
+        pass
+
+    per_minute = readable_error(RateLimitError("rate limit: tokens per minute (TPM)"))
+    crew = FakeCrew(fail_with={"question q01?": per_minute})
+    done, stopped = run_eval(
+        [question("q01"), question("q02")], ["sequential"], tmp_path, Settings(), judge, run_fn=crew
+    )
+    assert (done, stopped) == (1, False)  # q01 skipped (not saved), q02 still ran
+    assert not record_path(tmp_path, "sequential", "q01").exists()
+
+    # a transient failure saved by an older version counts as "not done" and is redone
+    old = EvalRecord.model_validate_json(
+        record_path(tmp_path, "sequential", "q02").read_text(encoding="utf-8")
+    ).model_copy(update={"status": "failed", "error": per_minute})
+    record_path(tmp_path, "sequential", "q02").write_text(old.model_dump_json(), encoding="utf-8")
+    again = FakeCrew()
+    run_eval([question("q02")], ["sequential"], tmp_path, Settings(), judge, run_fn=again)
+    assert len(again.calls) == 1

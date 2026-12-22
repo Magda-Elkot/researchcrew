@@ -8,6 +8,7 @@ import pytest
 
 from app.agents.evidence import (
     EvidenceCheck,
+    _only_small_differences,
     check_evidence,
     fragments,
     make_evidence_guardrail,
@@ -288,3 +289,64 @@ def test_pieces_from_two_different_results_are_dropped() -> None:
 def test_only_tiny_pieces_count_as_too_short() -> None:
     check = run([item("In 2019… a new… by 2030", "irena-gcc-2023-en")], [LONG_DOC])
     assert check.dropped[0][1] == "snippet too short"
+
+
+# --- near-verbatim quotes: the model fixes a PDF typo (DECISIONS #115) ---
+
+TYPO_DOC = json.dumps(
+    {
+        "doc_id": "irena-arab-2016-en",
+        "text": "Morocco initially set a target to produce 42% of its installed powe capacity "
+        "through renewables by 2020, subsequently raising this to 52% by 2030.",
+    }
+)
+FIXED_QUOTE = (
+    "Morocco initially set a target to produce 42% of its installed power capacity "
+    "through renewables by 2020"
+)
+
+
+def test_quote_that_fixes_a_typo_in_the_source_is_kept() -> None:
+    check = run([item(FIXED_QUOTE, "irena-arab-2016-en")], [TYPO_DOC])
+    assert len(check.kept) == 1
+    assert check.kept[0].snippet == FIXED_QUOTE
+
+
+def test_typo_fix_also_works_inside_an_ellipsis_quote() -> None:
+    snippet = FIXED_QUOTE + "… subsequently raising this to 52% by 2030"
+    assert len(run([item(snippet, "irena-arab-2016-en")], [TYPO_DOC]).kept) == 1
+
+
+def test_near_quote_with_a_changed_number_is_dropped() -> None:
+    snippet = FIXED_QUOTE.replace("42%", "45%")
+    assert run([item(snippet, "irena-arab-2016-en")], [TYPO_DOC]).kept == []
+
+
+def test_near_quote_with_an_added_word_is_dropped() -> None:
+    snippet = FIXED_QUOTE.replace("initially set", "never set")
+    assert run([item(snippet, "irena-arab-2016-en")], [TYPO_DOC]).kept == []
+    snippet = FIXED_QUOTE.replace("set a target", "set no target")
+    assert run([item(snippet, "irena-arab-2016-en")], [TYPO_DOC]).kept == []
+
+
+def test_short_quote_must_still_match_exactly() -> None:
+    # 1 changed character, but shorter than FUZZY_MIN_CHARS.
+    assert run([item("installed power capacity", "irena-arab-2016-en")], [TYPO_DOC]).kept == []
+
+
+def test_near_quote_needs_the_source_in_the_same_result() -> None:
+    assert run([item(FIXED_QUOTE, "https://invented.example")], [TYPO_DOC]).kept == []
+
+
+def test_only_small_differences_rules() -> None:
+    source = "the share of renewables in power capacity rose quickly in 2022"
+    assert _only_small_differences(source, source.replace("rose", "rise"))
+    assert not _only_small_differences(source, source.replace("rose", "never rose"))
+    assert not _only_small_differences(source, source.replace("quickly", "slowly"))
+    assert not _only_small_differences(source, source.replace("of", "no"))  # a whole word
+    assert not _only_small_differences(source, source.replace("2022", "2023"))  # a digit
+    can = "the region can reach the target of the strategy on time"
+    assert not _only_small_differences(can, can.replace("can", "cannot"))  # negation added
+    assert not _only_small_differences(can, can.replace("can", "can't"))
+    arabic = "حددت الدول العربية هدفا للطاقة المتجددة بحلول عام 2030"
+    assert not _only_small_differences(arabic, arabic.replace("حددت", "لم تحدد"))

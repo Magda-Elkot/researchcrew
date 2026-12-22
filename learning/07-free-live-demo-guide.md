@@ -31,7 +31,7 @@ cloudflared --version
 ## Part B: start the demo container (terminal 1)
 
 ```bash
-cd /media/magda-elkot/Data/downloads/Doc/USS/researchcrew/researchcrew
+cd /media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew
 make demo-run
 ```
 Wait for: `Uvicorn running on http://0.0.0.0:7860`. Leave this terminal open.

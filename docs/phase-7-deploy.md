@@ -14,7 +14,8 @@ shown live through a temporary free Cloudflare quick tunnel. It builds on the Ph
 - **Live demo (optional, free):** `docker compose up` locally + `cloudflared` quick tunnel to Streamlit,
   only while presenting. (The single-container approach from Phase 2b stays available in `deploy/demo/`.)
 - **Protecting the shared keys** while a tunnel is open (there's no auth, which is a SPEC non-goal):
-  - a global daily run limit and a per-client cooldown, both configurable
+  - one global daily run limit, configurable (no per-client cooldown: jobs already run one at a
+    time and the free tier allows ~4 reports/day; DECISIONS #111)
   - when the limit is reached, the UI shows pre-generated example reports (EN + AR) instead of starting a run
 - **Deploy instructions:** in `docs/deploy.md`.
 - **README:**

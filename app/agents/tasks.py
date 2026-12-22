@@ -34,7 +34,12 @@ def plan_task(agent: Agent, question: str, language: Language, sub_questions: in
             f"Research question: {question}\n\n"
             f"Split it into exactly {sub_questions} sub-questions that together answer it. "
             f"Give them the ids sq1, sq2, ... Write them in {LANGUAGE_NAMES[language]}. "
-            "Each needs a one-sentence rationale."
+            "Each needs a one-sentence rationale.\n"
+            "Each sub-question asks for facts a document can state directly (numbers, dates, "
+            "shares, reasons, examples), and each asks for a different kind of fact (e.g. size "
+            "or change over time, breakdown, context or causes), so they lead to different "
+            "searches. No sub-question may only combine or compare the answers of the others: "
+            "the writer does that."
         ),
         expected_output=f'A research plan with language "{language}".',
         agent=agent,
@@ -59,16 +64,22 @@ def research_task(
             f"Your sub-question ({sub_question.id}): {sub_question.text}\n\n"
             f"You may make at most {tool_calls} tool calls. Search the document library "
             "(search_documents) first; use web search (tavily_search) when the library has "
-            f"nothing relevant. Short topic notes are in {notes_dir} (read_text_file).\n\n"
-            f"Then answer with up to {max_items} evidence blocks as plain text (not JSON, not "
+            f"nothing relevant. Short topic notes are in {notes_dir} (read_text_file). "
+            "Search with a few keywords, not the whole sub-question; a second search uses "
+            "different keywords.\n\n"
+            f"Then answer with up to {max_items} evidence blocks, one per distinct relevant "
+            "fact you found, as plain text (not JSON, not "
             "a tool call), separated by a blank line, exactly like this:\n"
             "source_type: doc or web\n"
             "source: the doc_id or URL shown in the SAME tool result as the snippet\n"
-            f"claim: one sentence in {LANGUAGE_NAMES[language]} that the snippet supports\n"
+            f"claim: one sentence in {LANGUAGE_NAMES[language]} that says only what the "
+            "snippet itself states (no totals, shares or conclusions you worked out)\n"
             "snippet: 1-2 sentences copied EXACTLY, character for character, from that tool "
-            "result (at most 300 characters)\n\n"
-            "If the tools found nothing relevant, answer: NO EVIDENCE. Never invent a quote, "
-            "a number or a source."
+            "result (at most 300 characters): one continuous passage, not pieces joined "
+            "with '...', and never your own summary of a table or chart\n\n"
+            "Each block quotes a different passage. Fewer exact blocks are better than more "
+            "made-up ones. If the tools found nothing relevant, answer: NO EVIDENCE. Never "
+            "invent a quote, a number or a source."
         ),
         expected_output="Evidence blocks whose snippets are exact quotes from tool results.",
         agent=agent,
@@ -101,12 +112,15 @@ def _writer_instructions(question: str, plan: ResearchPlan) -> str:
     return (
         f"Research question: {question}\nSub-questions:\n{sub_questions}\n\n"
         f'Write the report in {LANGUAGE_NAMES[plan.language]} (language: "{plan.language}"): '
-        "a title, a 3-5 sentence executive summary, and one section per sub-question. "
-        "Use only the findings and evidence given. End every factual sentence with a citation "
+        "a title, a 3-5 sentence executive summary that answers the question directly with the "
+        "key facts, and one section per sub-question. "
+        "Use only the findings and evidence given; use every relevant one, even if it answers "
+        "a sub-question only in part. End every factual sentence with a citation "
         "marker [n]. In the citation list, give each number once: number n, source (the "
         "evidence item's doc_id or URL), a short title for the source, and the evidence_id of "
-        "the evidence item. If a sub-question has no evidence, its section must say that no "
-        "evidence was found (that sentence gets no marker); never fill the gap from memory."
+        "the evidence item. Only if a sub-question has no evidence item at all, its section "
+        "says that no evidence was found (that sentence gets no marker); never fill a gap "
+        "from memory."
     )
 
 

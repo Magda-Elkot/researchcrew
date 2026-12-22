@@ -1,5 +1,5 @@
 # Shortcuts for common tasks. Run `make <target>`.
-.PHONY: install lint format typecheck test check up down ingest docs-mcp api frontend langfuse-env langfuse-up langfuse-down inspect demo-prepare demo-build demo-run demo-tunnel eval eval-report
+.PHONY: install lint format typecheck test check up down ingest docs-mcp api frontend langfuse-env langfuse-up langfuse-down inspect demo-prepare demo-build demo-run demo-tunnel eval eval-report eval-daily
 
 install:  ## Install all dependency groups into .venv
 	uv sync --all-groups
@@ -68,3 +68,6 @@ eval:  ## Phase 6: run the eval dataset (resumable; stops at Groq's daily limit,
 
 eval-report:  ## Rewrite evals/results.md from the saved runs (no LLM calls)
 	uv run python -m evals.report
+
+eval-daily:  ## One eval day for cron: start Qdrant/docs-mcp/Langfuse if needed, make eval, log to evals/logs/
+	scripts/eval_daily.sh

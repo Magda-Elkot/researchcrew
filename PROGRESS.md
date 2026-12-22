@@ -1,7 +1,7 @@
 # Progress
 
 ## Current phase
-**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; pilot run; full eval runs over the coming days.**
+**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; completeness check finished and tuning stopped (2026-12-22, #114–115). 1 of 52 runs counts (sequential q10, current code); the q01/q04 pilots ran on older prompts and were moved to `evals/pilot/`. Next: hierarchical go/no-go, then the daily eval.**
 
 ## Done
 - 2026-11-13: plan reviewed against SPEC.md. Docs updated: PLAN.md, all phase docs, and the new phase-2b spike. Decisions recorded in DECISIONS.md.
@@ -51,6 +51,7 @@
   - `evals/dataset.jsonl`: 26 questions (15 EN, 11 AR) on the 5 indexed PDFs, 3–5 expected aspects each, all checked against the documents.
   - `RunResult.tool_log` keeps raw tool outputs for the judge; `RecoveringLLM` recovers answers sent as fake tool calls.
   - `make eval`, `make eval-report`; mypy and CI cover `evals/`. 354 tests passing (also with the network off).
+  - Daily automation `scripts/eval_daily.sh` (#109); transient provider failures are redone, not counted (#110).
   - Pilot q01: sequential completed (coverage 100 %, faithfulness 4.64, completeness 1.5); hierarchical failed on the fake-tool quirk, fixed afterwards (#104); a real re-run recovered a fake call and reached the Writer before Groq's daily limit stopped it cleanly (#108). Pacing now counts tool definitions and real usage (#106); one eval at a time (#107).
 - 2026-11-18: Phase 5 done (DECISIONS #90–97).
   - Self-hosted Langfuse 4.80.0 in compose profile `observability` (web, worker, Postgres, ClickHouse, Redis, MinIO; pinned; only the UI published on 127.0.0.1:3000); `make langfuse-env` (random secrets + headless-init keys into `.env`), `make langfuse-up` / `langfuse-down`.
@@ -70,12 +71,24 @@
 - 2026-11-16: Phase 3 Arabic exit check (DECISIONS #84): completed on gpt-oss-120b; Arabic RTL report with citations, cross-lingual search into an English PDF, an honest "no evidence" for sq1; 53K tokens, $0.011, 428 s.
 
 ## Next
-- Re-run the hierarchical pilot (next Groq day, nothing else running): `uv run python -m evals.run --questions q01 --config hierarchical --retry-failed`. Run only one eval at a time (a second one now exits with code 4).
-- Then `make eval` once a day (~2 runs per 100K tokens; 52 runs ≈ 2–3 weeks). Exit code 3 = stopped at Groq's daily limit, finished runs are kept. Keep Qdrant, docs-mcp and (for scores in Langfuse) Langfuse running.
-- When done: review `evals/results.md`, then Phase 7 (README with results table, Langfuse screenshot, demo GIF, static demo page).
-- Optional: take the Langfuse trace screenshot (login in `.env`); add sample PDFs (`data/SOURCES.md`) and questions for them before most runs are done.
+- 2026-11-20 decisions: Phase 7 made smaller (#111); hierarchical go/no-go on q01–q03 (#112); completeness prompt fix (#113, done in `app/agents/tasks.py` + test, not yet checked on a real run).
+- **Step 1, completeness check (2026-11-20):** q01 re-run gave 1.5 again; query excerpt and 400-token chunks measured offline and rejected (#113). q01 turned out to be the hardest question for retrieval. Next: run 2 typical questions (q04, q10) sequential to see whether completeness is fine on average; then delete the pilot q01 results before the full run (prompts changed since).
+  - 2026-11-20, q04 sequential: completed, citation coverage 91 %, faithfulness 4.2, **completeness 1.4** (aspects: no / partly / no / no / no), 42K tokens, $0.0099, 672 s, 5 tool calls, 1 revision, 3 evidence items dropped. So low completeness is **not** only a q01 problem: a typical question scores just as low. `evals/results.md` doesn't include q04 yet (run `make eval-report`).
+  - 2026-12-22, q10 sequential, original prompt: coverage 100 %, faithfulness 4.0, completeness 2.5; 3 evidence items kept, 4 dropped. The Langfuse trace showed why: the dropped "quotes" were invented (table cells joined with "...", Morocco's 52 % turned into a 52 GW regional target) and one real sentence was dropped because the model fixed a PDF typo ("powe" -> "power").
+  - Fixes: Researcher must quote one continuous passage and claim only what it states (#114); typo-tolerant match for long quotes, numbers and negations must match (#115; a "keep the longest real piece" variant was built, found to rescue only a table heading, and reverted). Tests now use LiteLLM's bundled price table (#114). 370 tests passing; ruff + mypy clean.
+  - q10 re-runs: prompt fix only → kept 5 / dropped 3, faithfulness 5.0, completeness 2.0; prompt fix + typo match → kept 4 / dropped 1, faithfulness 3.71 (the Writer again stated "a 52 GW regional target" from Morocco's 52 %; the judge caught it), completeness 3.0; the typo match rescued nothing in that run (the model quoted the typo exactly). Runs: `evals/pilot/q10-sequential-*.json` and `evals/runs/sequential/q10.json`.
+  - **Decision (your choice, 2026-12-22): stop tuning.** Completeness moved 2.5 → 2.0 → 3.0 over three near-identical q10 runs, so single runs can't show the effect of a change; the full eval measures it. Remaining weaknesses (few facts per sub-question in quick mode, the Analyst/Writer misreading numbers into claims) are findings for `evals/results.md`, not blockers.
+- **Step 2, hierarchical go/no-go:** `--config hierarchical --questions q01,q02,q03 --retry-failed`. If 2 of 3 fail (no valid report; daily-limit stops don't count), switch to sequential 120b vs 20b (#112).
+- **Step 3:** only then add the cron job below. Phase 7 can start in parallel (README, diagram, example reports, static page).
+- **You (once):** add the daily job to your crontab (`crontab -e`): `30 21 * * * /media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew/scripts/eval_daily.sh`. It runs every evening, starts what it needs, stops at Groq's daily limit (exit 3, normal) and logs to `evals/logs/`. The laptop must be on with Docker running at that time.
+- The eval then finishes by itself in ~2 weeks (51 runs left, ~4 per day). Check progress any time: `evals/results.md`, or `make eval-report`.
+- When all 52 runs are done: review `evals/results.md`, record the findings, commit; then Phase 7.
+- Optional: Langfuse trace screenshot for the README; more sample PDFs (`data/SOURCES.md`).
 
 ## Known issues / risks
+- The project folder moved (`Data1` → `Data2`): the `.venv` scripts still start with the old path, so `uv run pytest` fails with "Failed to spawn"; `uv run python -m pytest` works. Fix once: `uv sync --all-groups --reinstall`. The shell also still has `VIRTUAL_ENV` set to an old path (uv warns and ignores it): `deactivate` or a new terminal.
+- LiteLLM downloads its price table on import: online it lists gpt-oss-120b at $0.33/$0.71 per M tokens (bundled: $0.15/$0.60), so the app's cost numbers depend on which table loaded; Langfuse shows the exact cost. Tests use the bundled table (#114).
+- The Analyst/Writer can turn a number from one evidence item into a broader claim (q10: Morocco's 52 % → "a 52 GW regional target"); the evidence check can't catch that (the quote is real), only the faithfulness judge does.
 - Faithfulness can't catch chart misreadings: PDF text puts chart labels and numbers side by side, so a wrong pairing still "appears in the source" (eval pilot q01, DECISIONS #105). Completeness against hand-written aspects catches them.
 - The judge (Gemini 3.5 Flash-Lite) rejects `temperature`, so its scores can vary slightly between identical runs.
 - The full eval takes 2–3 weeks on Groq's free tier (both configs share one 200K/day quota).

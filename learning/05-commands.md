@@ -1,7 +1,7 @@
 # 5. Commands we used
 
 Run them from the project folder:
-`/media/magda-elkot/Data/downloads/Doc/USS/researchcrew/researchcrew`
+`/media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew`
 
 ## Everyday
 

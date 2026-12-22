@@ -4,7 +4,7 @@ Follow the sessions in order. Each session has: **read** (our simple notes) → 
 logic lives) → **try** (small hands-on commands) → **official docs** (to go deeper) → **check yourself**.
 
 Run every command from the project folder:
-`cd /media/magda-elkot/Data/downloads/Doc/USS/researchcrew/researchcrew`
+`cd /media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew`
 
 | Session | Topic | Time |
 |---|---|---|

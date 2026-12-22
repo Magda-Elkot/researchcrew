@@ -24,7 +24,7 @@ from pathlib import Path
 from crewai import Process
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.agents.errors import DAILY_LIMIT_MARKER
+from app.agents.errors import DAILY_LIMIT_MARKER, TRANSIENT_MARKERS
 from app.agents.pipeline import RunResult, run_research
 from app.agents.report import to_markdown
 from app.config import ConfigError, Settings, get_settings, require
@@ -87,6 +87,15 @@ class EvalRecord(BaseModel):
     run: RunResult
 
 
+def is_transient(error: str | None) -> bool:
+    """A provider hiccup (per-minute limit after retries, timeout), not a crew failure."""
+    return any(marker in (error or "") for marker in TRANSIENT_MARKERS)
+
+
+class TransientFailure(RuntimeError):
+    """The run failed for a transient provider reason: not saved, redone next time."""
+
+
 class BudgetExhausted(RuntimeError):
     """The generator's daily token limit is reached: stop and resume another day."""
 
@@ -142,6 +151,8 @@ def evaluate(
     )
     if result.status == "failed" and DAILY_LIMIT_MARKER in (result.error or ""):
         raise BudgetExhausted(result.error)
+    if result.status == "failed" and is_transient(result.error):
+        raise TransientFailure(result.error)
 
     stats = tool_stats(result.tool_log)
     record = EvalRecord(
@@ -222,7 +233,8 @@ def run_eval(
             path = record_path(runs_dir, config, question.id)
             if path.exists():
                 previous = EvalRecord.model_validate_json(path.read_text(encoding="utf-8"))
-                if previous.status == "completed" or not retry_failed:
+                redo = retry_failed or is_transient(previous.error)  # #110
+                if previous.status == "completed" or not redo:
                     continue
             if limit is not None and done >= limit:
                 return done, False
@@ -236,6 +248,12 @@ def run_eval(
                     extra={"error": str(exc)[:200]},
                 )
                 return done, True
+            except TransientFailure as exc:
+                logger.warning(
+                    "transient provider failure: not saved, redone next time",
+                    extra={"question": question.id, "config": config, "error": str(exc)[:200]},
+                )
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(record.model_dump_json(indent=2), encoding="utf-8")
             push_scores(record)

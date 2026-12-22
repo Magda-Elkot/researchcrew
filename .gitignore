@@ -38,3 +38,5 @@ var/
 
 # Eval run files (raw tool outputs incl. web text); only evals/results.md is published
 evals/runs/
+evals/logs/
+evals/pilot/

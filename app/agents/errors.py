@@ -11,6 +11,11 @@ from app.agents.pacing import wait_from_message
 MAX_DETAIL_CHARS = 300
 # Part of the daily-limit message; the eval runner looks for it to stop and resume next day.
 DAILY_LIMIT_MARKER = "daily token limit is reached"
+# Parts of the messages for transient provider problems; the eval runner doesn't save such runs
+# (they say nothing about the crew) and redoes them next time (DECISIONS #110).
+RATE_LIMIT_MARKER = "rate limit was still exceeded"
+TIMEOUT_MARKER = "did not answer in time"
+TRANSIENT_MARKERS = (RATE_LIMIT_MARKER, TIMEOUT_MARKER)
 
 
 def _chain_text(exc: BaseException) -> str:
@@ -43,9 +48,9 @@ def readable_error(exc: BaseException) -> str:
         )
     if "ratelimit" in lowered or "rate limit" in lowered:
         retry = _try_again(text)
-        return f"The LLM provider's rate limit was still exceeded after retries. {retry}."
+        return f"The LLM provider's {RATE_LIMIT_MARKER} after retries. {retry}."
     if "authenticationerror" in lowered or "invalid api key" in lowered:
         return "The LLM provider rejected the API key. Check GROQ_API_KEY in .env."
     if "timeout" in lowered:
-        return "The LLM provider did not answer in time (LLM_TIMEOUT_S). Try again."
+        return f"The LLM provider {TIMEOUT_MARKER} (LLM_TIMEOUT_S). Try again."
     return f"{type(exc).__name__}: {str(exc)[:MAX_DETAIL_CHARS]}"

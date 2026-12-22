@@ -67,6 +67,33 @@ def test_tasks_pass_only_the_context_they_need(llm: LLM) -> None:
     assert research[0].guardrail_max_retries == 0
 
 
+def test_prompts_steer_towards_complete_reports(llm: LLM) -> None:
+    """The completeness rules from the q01 pilot (DECISIONS #113) stay in the prompts."""
+    p = plan()
+    planning = jobs.plan_task(roles.planner(llm), "q", "en", 3)
+    research = jobs.research_task(
+        roles.researcher(llm),
+        "q",
+        p.sub_questions[0],
+        "en",
+        [],
+        2,
+        3,
+        "data/notes",
+        lambda o: (True, o),
+    )
+    writing = jobs.writer_task(roles.writer(llm), "q", p, [research], planning)
+
+    assert "different kind of fact" in planning.description
+    assert "only combine or compare" in planning.description
+    assert "a few keywords" in research.description
+    assert "one per distinct relevant fact" in research.description
+    assert "one continuous passage" in research.description
+    assert "no totals, shares or conclusions" in research.description
+    assert "answers the question directly" in writing.description
+    assert "no evidence item at all" in writing.description
+
+
 def test_build_crew_adds_a_manager_only_in_hierarchical_mode(llm: LLM) -> None:
     agent = roles.writer(llm)
     task = Task(description="d", expected_output="e", agent=agent)

@@ -1,7 +1,12 @@
 """Shared fixtures: every test runs with a clean environment and fresh settings."""
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
+
+# LiteLLM downloads its model price table when imported; use the bundled copy so tests don't
+# depend on the network or on price changes upstream (DECISIONS #114). Set before any import.
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
 
 import pytest
 

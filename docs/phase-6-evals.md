@@ -1,6 +1,6 @@
 # Phase 6 — Evaluation suite and results
 
-**Status:** built (2026-11-18); pilot done, full eval runs over the coming days (DECISIONS #101–105).
+**Status:** built (2026-11-18); pilot done. 2026-11-20: completeness prompt fix (#113), then a hierarchical go/no-go on q01–q03 (#112), then the full run.
 [Back to master plan](PLAN.md)
 
 ## Goal
@@ -53,7 +53,7 @@ and it stops cleanly (no failed results saved) when Groq's daily limit is reache
 1. Pilot first (cheap): judge + metrics + runner on 2 questions × 2 configs, to measure the
    hierarchical token cost and check it finishes.
 2. Dataset (26 questions) + Langfuse dataset upload.
-3. Full run over the following days (`make eval` once a day), then `evals/results.md`.
+3. Full run over the following days: `scripts/eval_daily.sh` from cron (#109), then `evals/results.md`.
 
 ## Tests
 Metrics with fixtures (incl. Arabic sentence splitting), judge prompt/answer parsing with the LLM
