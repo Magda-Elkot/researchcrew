@@ -1,7 +1,7 @@
 # Progress
 
 ## Current phase
-**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; completeness check finished and tuning stopped (2026-12-22, #114–115). 1 of 52 runs counts (sequential q10, current code); the q01/q04 pilots ran on older prompts and were moved to `evals/pilot/`. Next: hierarchical go/no-go, then the daily eval.**
+**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; completeness check finished and tuning stopped (2026-12-22, #114–115). Hierarchical go/no-go passed (2026-12-25, #116): 3 of 3 valid reports, so hierarchical stays the second config. 4 of 52 runs done (sequential q10; hierarchical q01–q03). Next: the daily eval via cron (48 runs left), Phase 7 in parallel.**
 
 ## Done
 - 2026-11-13: plan reviewed against SPEC.md. Docs updated: PLAN.md, all phase docs, and the new phase-2b spike. Decisions recorded in DECISIONS.md.
@@ -78,10 +78,15 @@
   - Fixes: Researcher must quote one continuous passage and claim only what it states (#114); typo-tolerant match for long quotes, numbers and negations must match (#115; a "keep the longest real piece" variant was built, found to rescue only a table heading, and reverted). Tests now use LiteLLM's bundled price table (#114). 370 tests passing; ruff + mypy clean.
   - q10 re-runs: prompt fix only → kept 5 / dropped 3, faithfulness 5.0, completeness 2.0; prompt fix + typo match → kept 4 / dropped 1, faithfulness 3.71 (the Writer again stated "a 52 GW regional target" from Morocco's 52 %; the judge caught it), completeness 3.0; the typo match rescued nothing in that run (the model quoted the typo exactly). Runs: `evals/pilot/q10-sequential-*.json` and `evals/runs/sequential/q10.json`.
   - **Decision (your choice, 2026-12-22): stop tuning.** Completeness moved 2.5 → 2.0 → 3.0 over three near-identical q10 runs, so single runs can't show the effect of a change; the full eval measures it. Remaining weaknesses (few facts per sub-question in quick mode, the Analyst/Writer misreading numbers into claims) are findings for `evals/results.md`, not blockers.
-- **Step 2, hierarchical go/no-go:** `--config hierarchical --questions q01,q02,q03 --retry-failed`. If 2 of 3 fail (no valid report; daily-limit stops don't count), switch to sequential 120b vs 20b (#112).
-- **Step 3:** only then add the cron job below. Phase 7 can start in parallel (README, diagram, example reports, static page).
+- **Step 2, hierarchical go/no-go: done 2026-12-25, GO (#116).** `--config hierarchical --questions q01,q02,q03 --retry-failed`, 39 min, ~162K tokens, no daily-limit stop. All 3 produced a valid report:
+  - q01: coverage 0 %, completeness 1.0, 58K tokens (every section says "no evidence", no citations, although sq1 and sq3 had evidence)
+  - q02: coverage 100 %, faithfulness 4.17, completeness 1.0, 56K tokens
+  - q03: coverage 100 %, faithfulness 4.86, completeness 2.5, 48K tokens
+  - The 4 ERROR lines (12:24, q02) were Groq per-minute limits logged by `instructor` inside CrewAI; the pipeline's retry and pacing recovered, nothing failed.
+  - **Finding:** in hierarchical mode the Writer wrote "No evidence was found" for 3 of the 6 sections that had evidence (q01 sq1+sq3, q03 sq1); sequential never did. Likely cause: the manager hands the Writer its own summary instead of the evidence items. Recorded as a finding, not fixed (tuning stopped, #114–115).
+- **Step 3 (now):** add the cron job below. Phase 7 can start in parallel (README, diagram, example reports, static page).
 - **You (once):** add the daily job to your crontab (`crontab -e`): `30 21 * * * /media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew/scripts/eval_daily.sh`. It runs every evening, starts what it needs, stops at Groq's daily limit (exit 3, normal) and logs to `evals/logs/`. The laptop must be on with Docker running at that time.
-- The eval then finishes by itself in ~2 weeks (51 runs left, ~4 per day). Check progress any time: `evals/results.md`, or `make eval-report`.
+- The eval then finishes by itself in ~2 weeks (48 runs left, ~4 per day). Check progress any time: `evals/results.md`, or `make eval-report`.
 - When all 52 runs are done: review `evals/results.md`, record the findings, commit; then Phase 7.
 - Optional: Langfuse trace screenshot for the README; more sample PDFs (`data/SOURCES.md`).
 
