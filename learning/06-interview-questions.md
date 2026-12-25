@@ -236,6 +236,38 @@ free Cloudflare quick tunnel gives a temporary public link. The reason: the mode
 no-card hosts give (~512 MB).
 </details>
 
+**Bonus questions**
+
+<details><summary><b>71. Containers usually run one process. How do you run two reliably in one?</b></summary>
+
+`entrypoint.sh` starts **Qdrant in the background**, then polls its `/readyz` endpoint for up to 120 s. If Qdrant exits
+or never becomes ready, it prints Qdrant's last log lines and **exits with an error**, so the host sees a failed start
+instead of a half-working container. Only then does it start docs-mcp in the foreground. It's a deliberate trade-off for
+a host with one port and no disk; with docker compose, each service gets its own container.
+</details>
+
+<details><summary><b>72. What is a cold start, and why did you measure it?</b></summary>
+
+Free hosts put an idle container to sleep. The **first request after that** waits for the whole container to start
+(Qdrant, snapshot restore, loading the model): 9.1 s measured. It decides whether a demo feels broken ("nothing
+happens") or just slow, and whether a visitor needs a "waking up" message.
+</details>
+
+<details><summary><b>73. Why ship a Qdrant snapshot instead of running ingest when the container starts?</b></summary>
+
+Ingest means **re-embedding every PDF** with bge-m3 at each start: minutes of CPU on a small free machine. The snapshot
+holds the already-computed vectors (230 chunks, 14 MB), restores in about 2 s, and gives **exactly the same index**
+that was tested locally. `prepare.sh` creates it from the local Qdrant and deletes the temporary server-side copy.
+</details>
+
+<details><summary><b>74. How did you check the demo container really works as an MCP server?</b></summary>
+
+`deploy/demo/smoke_test.py` connects as a **real MCP client** over streamable HTTP (to `localhost:7860/mcp` or the public
+tunnel URL), runs English **and Arabic** searches and times them. That tests the whole path a real client uses:
+transport, tool schemas, Qdrant and the model. A private endpoint's token is read from an environment variable and
+never printed.
+</details>
+
 ## Phase 3: agents and MCP tools
 
 <details><summary><b>25. How do your CrewAI agents use MCP tools, and why the crewai-tools adapter instead of CrewAI's built-in MCP support?</b></summary>
