@@ -172,3 +172,223 @@ works with the same container but needs a card. With a "free tools only" rule, w
 free Cloudflare quick tunnel gives a temporary public link. The reason: the model alone needs ~1.2 GB RAM, more than free
 no-card hosts give (~512 MB).
 </details>
+
+## Phase 3: agents and MCP tools
+
+<details><summary><b>25. How do your CrewAI agents use MCP tools, and why the crewai-tools adapter instead of CrewAI's built-in MCP support?</b></summary>
+
+`MCPServerAdapter` (crewai-tools) opens a session to each MCP server and turns its tools into CrewAI tools. We measured both
+ways (DECISIONS #61): with an open session a docs-mcp search took **75 ms** vs **202 ms** when the built-in way opened a new
+connection per call, and the filesystem server took **2 ms** vs **827 ms** (the built-in way started `npx` on every call).
+Connections are opened **once per job** (#62): ~1 s per job, no sharing between threads, and a restarted server is simply
+picked up by the next job.
+</details>
+
+<details><summary><b>26. The model invented sources. How did you stop invented evidence from reaching the report?</b></summary>
+
+In the spike the model cited a Reuters URL although no web search had run, and figures that appeared in no tool result (#70).
+So the code doesn't trust the model: every evidence **snippet must appear in a real recorded tool result** (verbatim, pieces
+in order, later with a small typo tolerance). Anything else is dropped and logged. If a sub-question ends with no evidence,
+the report says so instead of inventing. It's a rule enforced in Python, not a prompt instruction the model may ignore.
+</details>
+
+<details><summary><b>27. Why plain-Python orchestration around the crews instead of one big crew or a CrewAI Flow?</b></summary>
+
+Some steps must be **deterministic checks between agents**: the evidence check after the Researcher, the citation check
+after the Writer, and at most one revision loop (#72). In plain Python they're ordinary functions: easy to read, test and
+log. The main crew's `process` comes from one factory, so switching to hierarchical for Phase 6 was a one-line change.
+</details>
+
+<details><summary><b>28. You're on a free tier with 8K tokens per minute. How do you keep a run from failing on rate limits?</b></summary>
+
+- **Client-side pacing** (#79–80): a hook before every LLM call estimates its tokens and waits until it fits the
+  60-second window (90 % of the budget).
+- **Small prompts**: `CompactTool` shows the model only required arguments and trims tool results (#68), because the whole
+  history is resent on every call.
+- **Capped retry waits** (#81, #83): when Groq says "try again in 10 min" because the *daily* limit is reached, we fail with
+  a clear message instead of hanging.
+- **Fixed run sizes** (#73): quick = 3 sub-questions × 2 tool calls, ≈ 50K tokens.
+</details>
+
+<details><summary><b>29. The Researcher answers in labelled plain text, not JSON. Why?</b></summary>
+
+With tools **and** a JSON schema in the prompt, gpt-oss on Groq sometimes "answered" by calling a tool named `json` that
+doesn't exist; Groq rejected the request and the whole crew failed (#75). Labelled blocks (`source:`, `claim:`, `snippet:`)
+are easy for the model and easy to parse; JSON is still accepted. Lesson: choose output formats the model handles
+reliably, and validate in code (Pydantic) afterwards.
+</details>
+
+## Phase 4: API, SSE and frontend
+
+<details><summary><b>30. Why Server-Sent Events for live progress instead of WebSockets or polling?</b></summary>
+
+Progress only flows **one way** (server → browser). SSE is plain HTTP, works through proxies, and the browser reconnects by
+itself. With `id: <seq>` on each event, a reconnecting client sends `Last-Event-ID` and continues where it stopped (#85).
+WebSockets add two-way complexity we don't need; client polling adds delay and wasted requests.
+</details>
+
+<details><summary><b>31. Where do jobs and progress events live, and why not Redis/Celery?</b></summary>
+
+In **SQLite** (spec: no Redis/Celery in v1): a `jobs` table and an `events` table with an autoincrement `seq`, in WAL mode
+so readers don't block the writer. A background thread runs the crew and writes events; the SSE endpoint reads new events
+every 0.5 s. One machine and one job at a time don't need a message broker. Redis is the upgrade path for several API
+servers.
+</details>
+
+<details><summary><b>32. Why does the API run only one research job at a time?</b></summary>
+
+All runs share Groq's 8K tokens/min, and the token pacer is per process (#86). Two parallel runs would only slow each other
+down or both hit 429s. So a `ThreadPoolExecutor` with one worker runs jobs in order; later jobs wait as `queued`.
+</details>
+
+<details><summary><b>33. How do you make sure a job can't end up both "completed" and "failed" (or stuck "running")?</b></summary>
+
+Endings are **conditional updates**: `... WHERE status = 'running'`, saved in the **same transaction** as the final
+`job_completed`/`job_failed` event (#87). Whichever happens first (the run finishing, or the timeout) wins; the other
+changes nothing. The timeout (15 min + grace) is checked when a job is read, so even a crashed worker can't leave a job
+"running" forever.
+</details>
+
+<details><summary><b>34. How does the frontend show Arabic reports correctly, and safely?</b></summary>
+
+The report is Markdown, rendered with `st.markdown` **with raw HTML escaped**, so a model can't inject HTML or scripts
+(#89). Arabic reports go in a container whose CSS class sets `direction: rtl` and right-aligned lists; citations stay as
+`[n]`. The direction comes from the report's `language` field, not from guessing per paragraph.
+</details>
+
+## Phase 5: Langfuse tracing
+
+<details><summary><b>35. What does one trace of a research run look like, and how do CrewAI and the LLM calls get into it?</b></summary>
+
+One run = one trace: `traced_run` opens a root span, and every span created inside it joins the same trace (OpenTelemetry
+keeps the "current span" in context). OpenInference's `CrewAIInstrumentor` adds spans per crew, agent task and tool call;
+`LiteLLMInstrumentor` adds one per LLM call, with tokens. The exit check (#97) had the root + **45 observations** (3 crews,
+8 agent tasks, 18 LLM calls, tool spans). Tags on every span: `depth:`, `model:`, `process:`, `version:`, plus the job id.
+</details>
+
+<details><summary><b>36. Why OpenTelemetry/OpenInference instead of Langfuse decorators everywhere?</b></summary>
+
+OpenTelemetry is the vendor-neutral standard; OpenInference adds conventions for LLM apps (prompt, tokens, tool call).
+The instrumentors understand CrewAI and LiteLLM, so there are no manual spans in the code, and the backend could be swapped
+(Phoenix, Jaeger) without touching app code. Costs: less control over span names, and dependence on the instrumentors
+keeping up with CrewAI (a CrewAI tool event didn't always fire, so our own progress events don't rely on it, #71).
+</details>
+
+<details><summary><b>37. Tracing is a side concern. How do you make sure it can never break a run?</b></summary>
+
+Without both Langfuse keys `setup_tracing` does nothing (not even the imports). With keys, an `auth_check` only **warns**
+if Langfuse is down; the run continues untraced. Setup happens once per process, behind a lock. `flush_tracing()` at the
+end of the CLI and evals sends the last batch before a short-lived process exits. A log filter adds `trace_id` to every log
+line during a run, so logs and traces can be joined.
+</details>
+
+<details><summary><b>38. Why self-host Langfuse, and what does it take?</b></summary>
+
+Free, no usage caps, prompts and documents stay on your machine (#60). It's six services (#90): web (UI + API), worker,
+Postgres (users, projects), **ClickHouse** (an analytics database for the huge trace tables), Redis (queues), MinIO
+(S3-compatible storage). They run in a separate compose **profile**, so the main stack stays light. `make langfuse-env`
+generates the secrets without printing them. Trade-off: you operate it yourself, and upgrades can change things (Langfuse 4
+broke the short `/trace/<id>` link, #119).
+</details>
+
+<details><summary><b>39. How do the evals connect to the traces?</b></summary>
+
+The 26 questions are uploaded as a **Langfuse dataset**, and after each eval run the scores (`citation_coverage`,
+`faithfulness`, `completeness`, `tool_success_rate`) are attached to that run's trace with `create_score` (#103). Sort
+traces by score, open the worst one, and see which agent, tool call or LLM output went wrong. Honest limit: runs aren't
+formally linked to dataset items as "dataset runs" (an SDK limit).
+</details>
+
+## Phase 6: evaluation
+
+<details><summary><b>40. How do you measure whether a research report is any good?</b></summary>
+
+- **Citation coverage** (automatic): share of claims with a valid `[n]` citation. It proves a source is *attached*, not
+  that it *supports* the claim.
+- **Faithfulness 1–5** (LLM judge): each claim checked against its cited evidence.
+- **Completeness 1–5** (LLM judge): every sub-question answered; computed from per-aspect verdicts (#102).
+- **Operational**: tool success rate, tool calls per run, latency p50/p95, tokens and cost.
+
+Each metric alone can be gamed (fully cited but unfaithful), so they're read together.
+</details>
+
+<details><summary><b>41. Why is the judge a different model, and what are the limits of LLM-as-judge?</b></summary>
+
+Generator: Groq gpt-oss-120b; judge: `gemini/gemini-3.5-flash-lite` (#98, #101). A model tends to rate its own output
+kindly (self-preference bias). Limits: the judge can be inconsistent, depends on its prompt, and only sees the evidence,
+not the truth. Mitigations: claim-by-claim judging against the cited snippet, a fixed rubric, deterministic metrics next to
+the judge, spot-checks. Next step: a few human-labelled reports to measure judge agreement.
+</details>
+
+<details><summary><b>42. With free-tier limits, how did you make a 52-run eval actually finish?</b></summary>
+
+~4 quick reports fit in Groq's 200K tokens/day, so 26 questions × 2 configs ≈ 2 weeks. The runner **paces** calls (counting
+tool definitions too, then correcting with real usage, #106), is **resumable** (one file per finished run; it stops at the
+daily limit with exit code 3 and continues the next day), allows **one eval at a time** (a lock; exit code 4, #107), and
+runs nightly from **cron** (`make eval-daily`, #109).
+</details>
+
+<details><summary><b>43. Completeness scores were low. How did you find the cause, and what did you change?</b></summary>
+
+The traces showed the Researcher producing **stitched or paraphrased "quotes"**, which the verbatim check rightly dropped, so
+sub-questions ended with no evidence. Fixes: the prompt asks for one continuous copied passage (no totals or conclusions),
+and a **typo-tolerant match** accepts real quotes with tiny differences (≥ 40 chars, ~95 % similar, ≤ 2 edits) but
+**numbers must match exactly** and a **negation change is never accepted**. A "keep the longest real piece" idea was tried
+and reverted: on real data it rescued a useless table heading. Then tuning was stopped, because each round costs a day of
+quota (#114–115).
+</details>
+
+<details><summary><b>44. You compare sequential and hierarchical processes. How did you decide it was worth running, and what did you see?</b></summary>
+
+Sequential = fixed order of agents; hierarchical = a manager agent delegates (more flexible, more tokens, less
+predictable). Before spending ~2 weeks of quota, a **go/no-go pilot** on q01–q03 checked hierarchical produces valid
+reports: **3 of 3**, so GO (#116). Finding: the hierarchical Writer wrote "no evidence" for 3 of 6 sections that did have
+evidence: handoffs through the manager lose context, and results vary much more (q01: 0 % coverage; q02–q03: 100 %). With
+26 questions per config, the result shows a direction, not a statistically strong conclusion.
+</details>
+
+## Phase 7: deployment and demo
+
+<details><summary><b>45. Your live demo has no login. How do you stop strangers from using up your API keys?</b></summary>
+
+A **global** `MAX_RUNS_PER_DAY` over a **rolling 24 hours** (#117): without accounts you can't reliably tell users apart.
+When it's reached, the API returns **429** with **`Retry-After`** (when the oldest counted run turns 24 h old), and the UI
+shows pre-generated example reports instead. The check is race-safe: `BEGIN IMMEDIATE` takes SQLite's write lock before
+counting (tested with 8 threads at once). `make ui-tunnel` refuses to start without a limit, and only the UI goes through
+the tunnel.
+</details>
+
+<details><summary><b>46. Why a static page plus a Cloudflare quick tunnel instead of cloud hosting?</b></summary>
+
+Free tools only, no card (#48–50). The **static page** (GitHub Pages) is always online and makes no API calls: diagrams,
+example reports, results, screenshot. The **quick tunnel** gives a temporary live demo from your own machine: `cloudflared`
+opens an *outgoing* connection, so no router port is opened and your IP stays hidden; the random link dies when you stop
+it. Trade-off: the live demo only works while your laptop runs it.
+</details>
+
+<details><summary><b>47. The tunnel kept dropping on your network. How did you debug it?</b></summary>
+
+The log repeated `failed to accept QUIC stream: timeout: no recent network activity` every ~10 s. cloudflared uses **QUIC
+over UDP** by default, and home Wi-Fi/routers often drop UDP. Its pre-check said TCP works, so `--protocol http2` (TCP)
+fixed it: one connection, no errors. Verified with HTTP 200, a **WebSocket handshake (101) through the tunnel** (Streamlit
+draws the page over a WebSocket), and a real-time screenshot. A quick headless screenshot was blank even *locally*, which
+showed the screenshot method was the problem, not the tunnel.
+</details>
+
+<details><summary><b>48. How is the static page built and kept in sync with the project?</b></summary>
+
+`scripts/build_site.py` builds `site/index.html` from files already in the repo (README diagrams, `examples/*.json`,
+`evals/results.md`, `docs/assets/`), so nothing is copied by hand. The output is git-ignored; **GitHub Actions** builds and
+deploys it on every push to `main` (Pages must be set to "Source: GitHub Actions" once). All text is escaped, Arabic gets
+`dir="rtl"`, unknown placeholders raise an error, and Mermaid (pinned version, from a CDN) runs with
+`securityLevel: "strict"` (#118).
+</details>
+
+<details><summary><b>49. Your API's trace links stopped working. What happened, and what's the lesson?</b></summary>
+
+Langfuse 4 answers the short `/trace/<id>` link with "Trace not found"; the link must name the project:
+`/project/<id>/traces/<trace_id>` (#119). It was found by **using the output** while taking the README screenshot, not by
+tests: the tests checked the format the code was written for. Lesson: unit tests prove the code matches your assumptions;
+an end-to-end check against the real service catches wrong assumptions (the same happened with LiteLLM's online price
+table changing).
+</details>
