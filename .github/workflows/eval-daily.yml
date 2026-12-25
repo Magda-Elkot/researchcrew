@@ -9,8 +9,8 @@ name: Daily eval
 
 on:
   schedule:
-    # Always UTC: 19:37 UTC = 21:37 in Cairo in winter, 22:37 in summer. GitHub may start late.
-    - cron: "37 19 * * *"
+    # Always UTC: 01:07 UTC = 03:07 in Cairo in winter, 04:07 in summer. GitHub may start late.
+    - cron: "7 1 * * *"
   workflow_dispatch:
     inputs:
       limit:
