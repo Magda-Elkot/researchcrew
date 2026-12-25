@@ -11,7 +11,7 @@ Simple explanations of what we have built so far. Read them in order.
 | 3b | [03b-phase-2b-hosting.md](03b-phase-2b-hosting.md) | Phase 2b: can it be hosted for free? One container, snapshot, cold start, ONNX test, free-only decision | 10 min |
 | 4 | [04-glossary.md](04-glossary.md) | Short definitions of every new word | look up as needed |
 | 5 | [05-commands.md](05-commands.md) | Every command we used, and what it does | look up as needed |
-| 6 | [06-interview-questions.md](06-interview-questions.md) | 74 interview-style questions with answers, Phases 1–7 (with bonus questions) | 70 min |
+| 6 | [06-interview-questions.md](06-interview-questions.md) | 78 interview-style questions with answers, Phases 1–7 (with bonus questions) | 75 min |
 | 7 | [07-free-live-demo-guide.md](07-free-live-demo-guide.md) | **How-to (optional, free):** a temporary public link to the demo with a Cloudflare quick tunnel | 15 min |
 
 **Tip:** in VS Code, open a file and press `Ctrl+Shift+V` to see it formatted.

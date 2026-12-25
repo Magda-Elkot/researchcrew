@@ -588,3 +588,37 @@ servers.
 The window is rolling: a slot opens only when a counted run becomes 24 hours old. With a limit of 4, the answer is the
 creation time of the 4th-newest job + 24 h, so the client is told the earliest moment a new run will be accepted.
 </details>
+
+<details><summary><b>75. When the run limit is reached, why does the UI show example reports instead of just an error?</b></summary>
+
+A visitor who hits a 429 would otherwise see nothing of what the system does. The UI catches the limit, says when to
+try again, and shows real reports the system produced earlier, in tabs ("English example" / "Arabic example", the
+Arabic one right to left). They're loaded from `examples/*.json` through the same `Report` model and Markdown renderer
+as live reports, English first, and a broken file is skipped instead of breaking the page. Graceful degradation: the
+demo still demonstrates something when the expensive part is unavailable.
+</details>
+
+<details><summary><b>76. What does loading Mermaid from a CDN cost you?</b></summary>
+
+Gains: no Node build step, no bundled JavaScript in the repo, and the diagrams stay as text in the README (one source for
+GitHub and the page). Costs: the page depends on jsDelivr being reachable, a third-party script runs on your page, and
+the diagrams appear a moment after the page loads. Mitigations: an **exact pinned version** (11.17.2, not "latest"),
+`securityLevel: "strict"`, and if the CDN fails the reader still sees the diagram's source text (#118).
+</details>
+
+<details><summary><b>77. Your Docker build failed with an npm `ETIMEDOUT`. How did you find the cause?</b></summary>
+
+The api image installs the filesystem MCP server with npm, and that step kept timing out. Instead of guessing, the same
+`npm install` was repeated in a container on the bridge network, on the host network, and on the host itself: it failed
+and succeeded **at random in all three**. So it wasn't Docker's network setup but a flaky connection to the registry.
+The fix was simply to retry: Docker's build cache keeps the finished layers, so each retry only repeats the failing
+step, and the third attempt passed. No Dockerfile change, no workaround committed.
+</details>
+
+<details><summary><b>78. How did you make sure screenshots and demo assets don't leak private data?</b></summary>
+
+Everything in `docs/assets/` ends up on a public page, and published files can be cached even after deletion. So every
+image was **looked at before committing**: the Langfuse screenshot was cropped and checked for emails and keys, and a
+screenshot that turned out to show a private form was not used at all. The same rule covers the GIF: its frames are
+checked before it's added.
+</details>
