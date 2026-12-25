@@ -86,7 +86,7 @@ Run every command from the project folder:
 - **Official docs:** Pydantic https://docs.pydantic.dev/ · pydantic-settings
   https://docs.pydantic.dev/latest/concepts/pydantic_settings/ · FastAPI https://fastapi.tiangolo.com/
   (read "Lifespan Events" and "Middleware") · Prometheus client https://prometheus.github.io/client_python/
-- **Check yourself:** questions 1–7 in [06-self-check.md](06-self-check.md).
+- **Check yourself:** questions 1–7 in [06-interview-questions.md](06-interview-questions.md).
 
 ---
 
@@ -137,7 +137,7 @@ Run every command from the project folder:
   ```
 - **Official docs:** PyMuPDF https://pymupdf.readthedocs.io/ · Unicode normalization (NFC/NFKC)
   https://unicode.org/reports/tr15/
-- **Check yourself:** questions 9–13 and 16 in [06-self-check.md](06-self-check.md).
+- **Check yourself:** questions 9–13 and 16 in [06-interview-questions.md](06-interview-questions.md).
 
 ---
 
@@ -169,7 +169,7 @@ Run every command from the project folder:
 - **Official docs:** Qdrant concepts (collections, points, payload, filtering)
   https://qdrant.tech/documentation/concepts/ · sentence-transformers https://sbert.net/ ·
   bge-m3 model card https://huggingface.co/BAAI/bge-m3
-- **Check yourself:** questions 14, 15, 17 in [06-self-check.md](06-self-check.md).
+- **Check yourself:** questions 14, 15, 17 in [06-interview-questions.md](06-interview-questions.md).
 
 ---
 
@@ -190,7 +190,7 @@ Run every command from the project folder:
 - **Official docs:** MCP concepts (tools, resources, transports) https://modelcontextprotocol.io/ ·
   Python SDK / FastMCP https://github.com/modelcontextprotocol/python-sdk ·
   Inspector https://github.com/modelcontextprotocol/inspector
-- **Check yourself:** questions 8, 18, 20 in [06-self-check.md](06-self-check.md).
+- **Check yourself:** questions 8, 18, 20 in [06-interview-questions.md](06-interview-questions.md).
 
 ---
 
@@ -205,13 +205,13 @@ Run every command from the project folder:
   `uv run python deploy/demo/smoke_test.py http://localhost:7860/mcp`.
 - **Official docs:** Qdrant snapshots https://qdrant.tech/documentation/concepts/snapshots/ ·
   Cloudflare quick tunnels https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/
-- **Check yourself:** questions 19, 21–24 in [06-self-check.md](06-self-check.md).
+- **Check yourself:** questions 19, 21–24 in [06-interview-questions.md](06-interview-questions.md).
 
 ---
 
 ## Session 9: review (1 h)
 
-1. Answer **all** questions in [06-self-check.md](06-self-check.md) out loud, then open the answers.
+1. Answer **all** questions in [06-interview-questions.md](06-interview-questions.md) out loud, then open the answers.
 2. Draw the pipeline from memory: PDF → extract → chunk → embed → Qdrant → MCP tool → agent.
 3. Explain 3 "real-data" stories: the crewai version trap (DECISIONS #20), the broken Arabic fonts
    (#32, #47), the hosting surprise (#48–50).

@@ -1,4 +1,4 @@
-# 6. Self-check: interview-style questions
+# 6. Interview questions (with answers), all phases
 
 Try to answer out loud first, then click to see the answer.
 
