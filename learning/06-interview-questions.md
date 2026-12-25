@@ -218,6 +218,30 @@ are easy for the model and easy to parse; JSON is still accepted. Lesson: choose
 reliably, and validate in code (Pydantic) afterwards.
 </details>
 
+**Bonus questions**
+
+<details><summary><b>60. CrewAI reported 198K tokens for a run that could only have used about 40K. What happened?</b></summary>
+
+CrewAI sums each agent's *cumulative* LLM usage. One LLM object was shared by 4 agents and 3 crews, so the same calls
+were counted many times. Groq's 8K/min limit made the number impossible: at most about 40K in that 293-second run.
+The fix: read usage **once per run from the LLM itself** (`get_token_usage_summary()`, #77). Lesson: sanity-check
+metrics against physical limits.
+</details>
+
+<details><summary><b>61. Does Arabic research work when most of your documents are English?</b></summary>
+
+Yes. bge-m3 is **multilingual**: an Arabic query and an English passage with the same meaning land close together in
+vector space. In the Arabic exit check (#84), Arabic queries found evidence in an **English** IRENA PDF, and the report
+was written in Arabic, right to left, with `[n]` citations and an Arabic references heading.
+</details>
+
+<details><summary><b>62. Why did you switch from Llama 3.3 70B to gpt-oss-120b?</b></summary>
+
+Groq retired Llama 3.3 70B (`model_not_found`). Of the models left on the free tier, gpt-oss-120b was the only one
+whose **tool calls worked**; Qwen produced a malformed tool call (#67). The judge stayed a different model family
+(Gemini) to avoid self-grading bias.
+</details>
+
 ## Phase 4: API, SSE and frontend
 
 <details><summary><b>30. Why Server-Sent Events for live progress instead of WebSockets or polling?</b></summary>
