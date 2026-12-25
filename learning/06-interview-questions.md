@@ -51,6 +51,38 @@ Real calls are slow, cost money, need keys and network, and give different answe
 Mocks make tests fast, free, offline and repeatable.
 </details>
 
+**Bonus questions**
+
+<details><summary><b>67. Why pydantic-settings for configuration?</b></summary>
+
+All settings come from environment variables (or `.env`) into **one typed `Settings` class**. Values are converted and
+validated at startup: a wrong type or an out-of-range number fails immediately (for example `max_runs_per_day` must be
+≥ 0). No hard-coded keys, URLs or model names, and every variable is listed in `.env.example` with a placeholder and a
+comment; a test checks that the two stay in sync.
+</details>
+
+<details><summary><b>68. Why structured JSON logs instead of normal text logs?</b></summary>
+
+Each line is one JSON object with fixed fields (time, level, message, plus extras like `job_id` or `trace_id`). Machines
+can **search and filter** it ("all errors for job X"), and log tools parse it without regexes. One shared logger, so
+every module uses the same format, and `print()` is never used in app code.
+</details>
+
+<details><summary><b>69. What does your CI check, and why?</b></summary>
+
+GitHub Actions runs on every push: **ruff** (lint and format), **mypy** (type checking) and **pytest** with mocked LLM
+calls. `make check` runs the same steps locally, so problems show up before you push. Because tests need no keys or
+network, CI is free and stable.
+</details>
+
+<details><summary><b>70. What's the difference between `/health` and `/metrics`?</b></summary>
+
+**`/health`** answers "is the service up?" with a quick 200: Docker healthchecks and `depends_on` use it to start
+services in the right order and restart broken ones. **`/metrics`** exposes counters and timings (requests and latency
+per route) in **Prometheus** format, for dashboards and alerts over time. One is a yes/no check; the other is data to
+measure.
+</details>
+
 ## Phase 2
 
 <details><summary><b>8. What is the difference between an MCP tool and an MCP resource?</b></summary>
@@ -140,6 +172,37 @@ with `HF_HUB_OFFLINE=1` so the container never downloads).
 Security (Qdrant without a password was reachable from the Wi-Fi → ports bound to 127.0.0.1), behaviour over time
 (code fixes never reached already-indexed PDFs → pipeline version in the fingerprint; renamed files left duplicates
 → `--prune`), and real limits (`get_document` could return ~90,000 tokens vs Groq's ~12,000/min → page ranges with a cap).
+</details>
+
+**Bonus questions**
+
+<details><summary><b>63. Why does docs-mcp use streamable HTTP and not stdio?</b></summary>
+
+**stdio** means the client starts the server as a child process: fine for one local client (like the filesystem server).
+**Streamable HTTP** lets docs-mcp run as **its own container**, shared by the API, the CLI, the evals and the MCP
+Inspector, and the embedding model is loaded only once. It's the current MCP network transport (replacing the older
+HTTP+SSE one).
+</details>
+
+<details><summary><b>64. Why bge-m3 with dense vectors and cosine distance?</b></summary>
+
+bge-m3 is **multilingual**: one model for Arabic and English, and cross-lingual search works. It can also produce sparse
+and multi-vector outputs; dense only (1024 dimensions) keeps the index simple, as the spec decides. **Cosine** compares
+the direction of vectors, not their length, which is the standard for this kind of sentence embedding.
+</details>
+
+<details><summary><b>65. What does FastMCP do for you?</b></summary>
+
+It's the official Python SDK's high-level server. A decorated function with **type hints and a docstring** becomes an
+MCP tool: the JSON schema, argument validation and the description the model sees are generated from them. You write
+normal Python; the protocol details are handled for you.
+</details>
+
+<details><summary><b>66. Why Qdrant and not just a NumPy array or FAISS?</b></summary>
+
+Qdrant is a real vector **database**: it stores vectors **with metadata** (doc id, page, text), keeps data across
+restarts, filters, and deletes or replaces one document's points (needed for idempotent ingest). Its **in-memory mode**
+makes tests easy. With a NumPy array or FAISS you'd build all of that by hand.
 </details>
 
 ## Phase 2b
