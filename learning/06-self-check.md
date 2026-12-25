@@ -225,6 +225,7 @@ reliably, and validate in code (Pydantic) afterwards.
 Progress only flows **one way** (server → browser). SSE is plain HTTP, works through proxies, and the browser reconnects by
 itself. With `id: <seq>` on each event, a reconnecting client sends `Last-Event-ID` and continues where it stopped (#85).
 WebSockets add two-way complexity we don't need; client polling adds delay and wasted requests.
+A keep-alive ping every 15 s stops proxies and tunnels from closing the connection while an agent is "thinking".
 </details>
 
 <details><summary><b>31. Where do jobs and progress events live, and why not Redis/Celery?</b></summary>
@@ -239,6 +240,8 @@ servers.
 
 All runs share Groq's 8K tokens/min, and the token pacer is per process (#86). Two parallel runs would only slow each other
 down or both hit 429s. So a `ThreadPoolExecutor` with one worker runs jobs in order; later jobs wait as `queued`.
+Why a thread and not `async`: CrewAI runs blocking code; in a thread it stays off the event loop, so GET and SSE requests
+are still answered while a run is going.
 </details>
 
 <details><summary><b>33. How do you make sure a job can't end up both "completed" and "failed" (or stuck "running")?</b></summary>
@@ -246,14 +249,37 @@ down or both hit 429s. So a `ThreadPoolExecutor` with one worker runs jobs in or
 Endings are **conditional updates**: `... WHERE status = 'running'`, saved in the **same transaction** as the final
 `job_completed`/`job_failed` event (#87). Whichever happens first (the run finishing, or the timeout) wins; the other
 changes nothing. The timeout (15 min + grace) is checked when a job is read, so even a crashed worker can't leave a job
-"running" forever.
+"running" forever. Known provider errors (daily limit, rate limit, rejected key, timeout) become one readable sentence
+saying what to do (#88); the full error stays in the log.
 </details>
 
 <details><summary><b>34. How does the frontend show Arabic reports correctly, and safely?</b></summary>
 
 The report is Markdown, rendered with `st.markdown` **with raw HTML escaped**, so a model can't inject HTML or scripts
 (#89). Arabic reports go in a container whose CSS class sets `direction: rtl` and right-aligned lists; citations stay as
-`[n]`. The direction comes from the report's `language` field, not from guessing per paragraph.
+`[n]`. The direction comes from the report's `language` field, not from guessing per paragraph. The frontend only talks
+to the API over HTTP and never runs agents itself: a thin client.
+</details>
+
+**Bonus questions**
+
+<details><summary><b>50. What happens if the browser tab closes in the middle of a run?</b></summary>
+
+Nothing bad: the job runs on the server, not in the browser. Its events are stored in SQLite, so reopening the job
+replays the progress from the first event and continues live.
+</details>
+
+<details><summary><b>51. How would you scale this to many users?</b></summary>
+
+Postgres or Redis for jobs and events, a worker queue with several workers, several API replicas behind a load
+balancer, a paid LLM tier with one shared rate limiter, and authentication with per-user limits (accounts are a v1
+non-goal).
+</details>
+
+<details><summary><b>52. Why return a job id instead of waiting for the report in the POST request?</b></summary>
+
+A run takes 7–14 minutes, longer than HTTP clients, proxies and tunnels wait. Returning a job id at once and
+streaming progress over SSE is the standard pattern for long tasks; `GET /research/{id}` gives the result later.
 </details>
 
 ## Phase 5: Langfuse tracing
@@ -297,6 +323,21 @@ The 26 questions are uploaded as a **Langfuse dataset**, and after each eval run
 `faithfulness`, `completeness`, `tool_success_rate`) are attached to that run's trace with `create_score` (#103). Sort
 traces by score, open the worst one, and see which agent, tool call or LLM output went wrong. Honest limit: runs aren't
 formally linked to dataset items as "dataset runs" (an SDK limit).
+</details>
+
+**Bonus questions**
+
+<details><summary><b>53. Trace vs span vs observation: what's the difference?</b></summary>
+
+A **trace** is one request end to end. **Spans** are timed steps inside it, nested as a tree (crew → agent task →
+LLM call). Langfuse calls each node an **observation** and types it: span, generation (an LLM call, with tokens and
+cost) or event.
+</details>
+
+<details><summary><b>54. What would you alert on in production?</b></summary>
+
+Error-level traces, p95 latency, cost per run, tool failure rate, provider 429s, and a drop in eval scores on a fixed
+set of questions after a prompt or model change.
 </details>
 
 ## Phase 6: evaluation
@@ -347,6 +388,27 @@ evidence: handoffs through the manager lose context, and results vary much more 
 26 questions per config, the result shows a direction, not a statistically strong conclusion.
 </details>
 
+**Bonus questions**
+
+<details><summary><b>55. Why must numbers match exactly in the typo-tolerant quote match?</b></summary>
+
+In a research claim a changed number *is* a different claim: 176 MW vs 1,760 MW is one character apart. Small typos in
+words are tolerated; digits and negations are not, because they change the meaning.
+</details>
+
+<details><summary><b>56. Why do the tests set `LITELLM_LOCAL_MODEL_COST_MAP=True`?</b></summary>
+
+LiteLLM downloads its model price table from the internet when imported. When that table changed (gpt-oss-120b went
+from $0.15/$0.60 to $0.33/$0.71 per M tokens), the cost tests broke. The setting makes LiteLLM use its bundled table:
+tests stay repeatable and offline.
+</details>
+
+<details><summary><b>57. How would you run this eval faster with a budget?</b></summary>
+
+A paid tier (higher token limits), runs in parallel with one shared rate limiter, a cache for judge verdicts and web
+search results, and a smaller fixed "smoke" set for every change with the full set only before releases.
+</details>
+
 ## Phase 7: deployment and demo
 
 <details><summary><b>45. Your live demo has no login. How do you stop strangers from using up your API keys?</b></summary>
@@ -391,4 +453,19 @@ Langfuse 4 answers the short `/trace/<id>` link with "Trace not found"; the link
 tests: the tests checked the format the code was written for. Lesson: unit tests prove the code matches your assumptions;
 an end-to-end check against the real service catches wrong assumptions (the same happened with LiteLLM's online price
 table changing).
+</details>
+
+**Bonus questions**
+
+<details><summary><b>58. Why SQLite and not Redis for the daily run limit?</b></summary>
+
+The spec keeps v1 on SQLite, there is one API process, and the jobs are already in SQLite: counting the last 24 hours
+of jobs is one query. `BEGIN IMMEDIATE` makes count-and-insert atomic. Redis would be the choice with several API
+servers.
+</details>
+
+<details><summary><b>59. Why does `Retry-After` point to when the *oldest* counted run expires?</b></summary>
+
+The window is rolling: a slot opens only when a counted run becomes 24 hours old. With a limit of 4, the answer is the
+creation time of the 4th-newest job + 24 h, so the client is told the earliest moment a new run will be accepted.
 </details>
