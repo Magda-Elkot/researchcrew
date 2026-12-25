@@ -528,6 +528,31 @@ A paid tier (higher token limits), runs in parallel with one shared rate limiter
 search results, and a smaller fixed "smoke" set for every change with the full set only before releases.
 </details>
 
+<details><summary><b>79. The model sometimes "answers" by calling a tool that doesn't exist. How does `RecoveringLLM` handle that?</b></summary>
+
+gpt-oss sometimes answers a structured step by calling a tool that wasn't offered (`json`, `report`). Groq rejects it with
+`tool_use_failed`, but the error contains the attempted call, and its arguments often hold a valid answer (in the
+hierarchical pilot: a complete `FindingSet`). `RecoveringLLM` returns those arguments as the answer, and CrewAI then
+**validates them against the task's Pydantic output model**, so nothing unchecked gets through. Calls to *offered* tools
+and every other error are re-raised. It fixed the Writer in sequential runs and the Analyst in hierarchical runs (#104).
+</details>
+
+<details><summary><b>80. How is completeness calculated, and why not just ask the judge for a 1–5 score?</b></summary>
+
+The judge answers **yes / partly / no** for each expected aspect of the question, and completeness is computed:
+`1 + 4 × (yes + ½ partly) / number of aspects`. All covered = 5, nothing = 1. In the first real test the judge marked 2 of
+3 aspects covered and still gave an overall 2: narrow yes/no questions are more reliable than one overall number. The
+judge's own overall score is still stored as `judge_score` for comparison (#102).
+</details>
+
+<details><summary><b>81. Why does the eval runner use different exit codes?</b></summary>
+
+So scripts and cron can tell *why* it stopped without reading logs: **0** = all runs done, **3** = stopped at Groq's
+daily limit (normal: continue tomorrow), **4** = another eval is already running, anything else = a real error. The daily
+script calls the runner directly, not through `make`, because make turns every failure into exit code 2 and the reason
+would be lost (#109).
+</details>
+
 ## Phase 7: deployment and demo
 
 <details><summary><b>45. Your live demo has no login. How do you stop strangers from using up your API keys?</b></summary>
