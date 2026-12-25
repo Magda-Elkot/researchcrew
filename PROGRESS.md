@@ -84,9 +84,9 @@
   - q03: coverage 100 %, faithfulness 4.86, completeness 2.5, 48K tokens
   - The 4 ERROR lines (12:24, q02) were Groq per-minute limits logged by `instructor` inside CrewAI; the pipeline's retry and pacing recovered, nothing failed.
   - **Finding:** in hierarchical mode the Writer wrote "No evidence was found" for 3 of the 6 sections that had evidence (q01 sq1+sq3, q03 sq1); sequential never did. Likely cause: the manager hands the Writer its own summary instead of the evidence items. Recorded as a finding, not fixed (tuning stopped, #114–115).
-- **Step 3 (now):** add the cron job below. Phase 7 can start in parallel (README, diagram, example reports, static page).
-- **You (once):** add the daily job to your crontab (`crontab -e`): `30 21 * * * /media/magda-elkot/Data2/downloads/Doc/USS/researchcrew/researchcrew/scripts/eval_daily.sh`. It runs every evening, starts what it needs, stops at Groq's daily limit (exit 3, normal) and logs to `evals/logs/`. The laptop must be on with Docker running at that time.
-- The eval then finishes by itself in ~2 weeks (48 runs left, ~4 per day). Check progress any time: `evals/results.md`, or `make eval-report`.
+- **Step 3 (now):** set up the GitHub daily eval below. Phase 7 can start in parallel (README, diagram, example reports, static page).
+- **Daily eval moved to GitHub Actions (2026-12-25, #120):** `.github/workflows/eval-daily.yml` written, not yet run on GitHub. You (once): create the private repo `researchcrew-eval-runs` with the 4 saved runs and the UNESCO PDF, add the deploy key and 3 API keys as secrets, push, test with limit 0, then remove the laptop cron line (it fired on 2026-12-25 but failed: old `Data2` path).
+- The eval then finishes by itself in ~2 weeks (48 runs left, ~4 per day). Check progress any time: `make eval-pull`, then `evals/results.md`.
 - When all 52 runs are done: review `evals/results.md`, record the findings, commit; then Phase 7.
 - Optional: Langfuse trace screenshot for the README; more sample PDFs (`data/SOURCES.md`).
 

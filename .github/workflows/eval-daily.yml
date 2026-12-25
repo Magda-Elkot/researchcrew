@@ -1,0 +1,116 @@
+# One evaluation day on GitHub's servers (DECISIONS #120), instead of cron on the laptop.
+# The machine is new every time, so the job rebuilds the PDF index, runs the unfinished
+# evaluations until Groq's daily limit, and saves the results in a PRIVATE repo
+# (<owner>/researchcrew-eval-runs, checked out as evals/runs).
+#
+# This repo's Actions logs are public, so the detailed eval log goes to the private repo only.
+# Free test: run it by hand with limit 0 (does everything except research runs).
+name: Daily eval
+
+on:
+  schedule:
+    # Always UTC: 19:37 UTC = 21:37 in Cairo in winter, 22:37 in summer. GitHub may start late.
+    - cron: "37 19 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Most new runs to do (0 = free test, empty = until Groq's daily limit)"
+        default: "0"
+
+permissions:
+  contents: read
+
+# Two evals would share one Groq quota (DECISIONS #107).
+concurrency:
+  group: eval-daily
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CREWAI_DISABLE_TELEMETRY: "true"
+      CREWAI_TRACING_ENABLED: "false"
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.1
+        ports:
+          - 6333:6333
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get the saved runs (private repo)
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/researchcrew-eval-runs
+          ssh-key: ${{ secrets.EVAL_RUNS_DEPLOY_KEY }}
+          path: evals/runs
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          enable-cache: true
+
+      - name: Set up Node (filesystem MCP server)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install dependencies (from the lockfile only)
+        run: uv sync --frozen --all-groups
+
+      - name: Check the API keys are set
+        run: uv run python -c "from app.config import require; require('GROQ_API_KEY', 'TAVILY_API_KEY', 'GEMINI_API_KEY')"
+
+      - name: Keep the embedding model between days (2.3 GB)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-bge-m3-v1
+
+      - name: Index the PDFs
+        env:
+          EMBEDDING_THREADS: "0"
+        run: |
+          # Not committed here (no licence statement), but questions q15 and q26 need it.
+          cp evals/runs/pdfs/unesco-ethics-of-ai-recommendation-flyer-en.pdf data/pdfs/
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:6333/readyz
+          uv run ingest data/pdfs
+
+      - name: Start docs-mcp
+        run: |
+          nohup uv run docs-mcp > "$RUNNER_TEMP/docs-mcp.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 3 --retry-all-errors http://127.0.0.1:8001/health
+
+      - name: Run the evaluation
+        env:
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          mkdir -p evals/runs/logs
+          log="evals/runs/logs/$(date -u +%Y-%m-%d-%H%M).log"
+          args=()
+          if [ -n "$LIMIT" ]; then args=(--limit "$LIMIT"); fi
+          status=0
+          uv run python -m evals.run "${args[@]}" > "$log" 2>&1 || status=$?
+          echo "eval exit code: $status (0 = nothing left or limit reached, 3 = Groq's daily limit)"
+          if [ -f evals/results.md ]; then cat evals/results.md >> "$GITHUB_STEP_SUMMARY"; fi
+          # 3 is a normal day; anything else is a real error (details: the log in the private repo).
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
+
+      - name: Save the runs (private repo)
+        if: always()
+        run: |
+          [ -d evals/runs/.git ] || exit 0
+          cd evals/runs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "nothing new to save"; exit 0; }
+          git commit -q -m "eval runs $(date -u +%Y-%m-%d)"
+          git pull -q --rebase
+          git push -q
