@@ -71,7 +71,7 @@ ui-tunnel:  ## Phase 7: TEMPORARY public https link to the full UI (needs `make 
 		exit 1; \
 	fi; \
 	echo "api limit: $$limit research runs per 24 hours. Starting the tunnel (Ctrl+C stops it)..."; \
-	cloudflared tunnel --url http://localhost:$${FRONTEND_HOST_PORT:-8501}
+	cloudflared tunnel --protocol http2 --url http://localhost:$${FRONTEND_HOST_PORT:-8501}
 
 site:  ## Phase 7: build the static demo page site/index.html (README diagrams, examples/, evals/results.md)
 	uv run python scripts/build_site.py

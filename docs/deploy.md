@@ -132,13 +132,20 @@ free tier, and runs are processed one at a time (a second visitor's question wai
 | `Refusing to open a public tunnel` | The running api has no limit | Step 2 (set it in `.env`, then `docker compose up -d api`) |
 | `cloudflared: command not found` | Not installed | Step 1 |
 | The link shows error 1033 or 530 | The tunnel isn't ready yet | Wait 10–20 seconds and reload |
+| `Serve tunnel error ... no recent network activity`, repeating | The connection keeps dropping (seen with QUIC/UDP) | Check the command uses `--protocol http2` (`make ui-tunnel` does) |
 | The link shows a Cloudflare 502 | The UI container isn't running | `docker compose ps`; `make up` |
 | The page loads but "Could not reach the API" | The api container is down or restarting | `docker compose logs api` |
 | The UI shows the example reports at once | The limit is used up | Wait for `Retry-After`, or raise `MAX_RUNS_PER_DAY` |
 | A run fails with "daily token limit is reached" | Groq's own 200K/day is used up (e.g. by an eval) | Try again the next day |
 
-The tunnel to the Streamlit UI hasn't been tried end to end yet. If the page loads but stays
-blank, the tunnel may be blocking Streamlit's WebSocket connection; please report it.
+Tested on 2026-12-25: through the public link the UI loads and Streamlit's WebSocket connects
+(handshake `101`). Not yet tested: a full research run started through the link.
+
+`make ui-tunnel` runs `cloudflared` with `--protocol http2` (TCP). The default protocol is QUIC
+(UDP), and on the home Wi-Fi it was tested on, QUIC dropped every ~10 seconds with
+`failed to accept QUIC stream: timeout: no recent network activity`, while HTTP/2 stayed up with
+no errors. The warnings about `ping_group_range`, the ICMP proxy and the UDP receive buffer size
+are harmless for this use and can be ignored.
 
 ### Optional: share only docs-mcp
 
