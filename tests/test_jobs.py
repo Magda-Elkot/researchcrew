@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.api.jobs import JobStore
+from app.api.jobs import DailyLimitReached, JobStore
 from app.schemas import ProgressEvent
 
 
@@ -132,3 +132,75 @@ def test_finish_saves_the_final_events_only_if_it_wins(store: JobStore) -> None:
     store.fail(other, "Timed out")
     assert not store.finish(other, "completed", "{}", events=[event(other, "job_completed")])
     assert [e.type for _, e in store.events_after(other)] == ["job_failed"]
+
+
+# --- runs per rolling 24 hours (DECISIONS #117) ---
+
+
+def test_no_limit_by_default(store: JobStore) -> None:
+    for _ in range(10):
+        store.create("q", "quick")
+
+
+def test_limit_counts_jobs_of_the_last_24_hours(store: JobStore, clock: Clock) -> None:
+    store.create("q1", "quick", max_per_day=2)
+    clock.advance(3600)
+    store.create("q2", "quick", max_per_day=2)
+    with pytest.raises(DailyLimitReached) as caught:
+        store.create("q3", "quick", max_per_day=2)
+    # The first job leaves the window 23 h after the second was created.
+    assert caught.value.retry_after_s == 23 * 3600 + 1
+    assert caught.value.limit == 2
+    clock.advance(23 * 3600 + 1)
+    store.create("q3", "quick", max_per_day=2)  # q1 is now older than 24 h
+
+
+def test_failed_jobs_count_too(store: JobStore) -> None:
+    job_id = store.create("q1", "quick", max_per_day=1)
+    store.fail(job_id, "boom")
+    with pytest.raises(DailyLimitReached):
+        store.create("q2", "quick", max_per_day=1)
+
+
+def test_a_refused_job_is_not_stored(store: JobStore) -> None:
+    store.create("q1", "quick", max_per_day=1)
+    with pytest.raises(DailyLimitReached):
+        store.create("q2", "quick", max_per_day=1)
+    with store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
+
+
+def test_retry_after_waits_for_enough_jobs_to_leave(store: JobStore, clock: Clock) -> None:
+    for _ in range(3):
+        store.create("q", "quick")  # created without a limit, e.g. before it was set
+        clock.advance(600)
+    with pytest.raises(DailyLimitReached) as caught:
+        store.create("q", "quick", max_per_day=2)
+    # 3 jobs (at 0, 10 and 20 min), limit 2: the first two must leave. "Now" is 30 min, and
+    # the 2nd job (10 min) leaves the window at 24 h 10 min, i.e. in 24 h - 20 min.
+    assert caught.value.retry_after_s == 24 * 3600 - 1200 + 1
+
+
+def test_two_requests_at_once_cannot_both_take_the_last_slot(tmp_path: Path) -> None:
+    import threading
+
+    path = tmp_path / "jobs.db"
+    JobStore(path)
+    results: list[str] = []
+    barrier = threading.Barrier(8)
+
+    def worker() -> None:
+        store = JobStore(path)  # one store per thread, like separate requests
+        barrier.wait()
+        try:
+            store.create("q", "quick", max_per_day=3)
+            results.append("ok")
+        except DailyLimitReached:
+            results.append("refused")
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results) == ["ok"] * 3 + ["refused"] * 5

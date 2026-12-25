@@ -33,6 +33,8 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 # The page is a plain folder, not part of the package: PYTHONPATH makes `frontend.*` importable.
 COPY frontend ./frontend
+# Shown when the API's daily run limit is reached (DECISIONS #117).
+COPY examples ./examples
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH=/app \

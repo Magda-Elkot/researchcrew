@@ -72,6 +72,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setenv("TAVILY_API_KEY", "test-key")
     monkeypatch.setenv("SSE_POLL_INTERVAL_S", "0.01")
+    monkeypatch.setenv("LANGFUSE_INIT_PROJECT_ID", "rc")
 
 
 @pytest.fixture
@@ -129,7 +130,7 @@ def test_post_returns_202_and_the_job_completes(client: TestClient, crew: FakeCr
     assert job["report_markdown"].startswith("# الطاقة الشمسية")
     assert "<div" not in job["report_markdown"]  # the frontend sets the direction itself
     assert job["trace_id"] == "b" * 32
-    assert job["trace_url"] == "http://localhost:3000/trace/" + "b" * 32
+    assert job["trace_url"] == "http://localhost:3000/project/rc/traces/" + "b" * 32
 
 
 def test_a_running_job_has_no_report_yet(client: TestClient, crew: FakeCrew) -> None:
@@ -203,3 +204,24 @@ def test_jobs_left_unfinished_fail_at_startup(crew: FakeCrew) -> None:
     with TestClient(create_app(run_fn=crew)) as client:
         job = client.get(f"/research/{job_id}").json()
     assert (job["status"], job["error"]) == ("failed", RESTART_MESSAGE)
+
+
+def test_post_answers_429_when_the_daily_limit_is_reached(
+    monkeypatch: pytest.MonkeyPatch, crew: FakeCrew
+) -> None:
+    monkeypatch.setenv("MAX_RUNS_PER_DAY", "1")
+    with TestClient(create_app(run_fn=crew)) as client:
+        first = client.post("/research", json={"question": "What is solar PV?", "depth": "quick"})
+        assert first.status_code == 202
+        second = client.post("/research", json={"question": "And wind?", "depth": "quick"})
+    assert second.status_code == 429
+    assert "limit of 1 research runs per 24 hours" in second.json()["detail"]
+    assert "Try again in about 24 h" in second.json()["detail"]
+    assert 0 < int(second.headers["retry-after"]) <= 24 * 3600 + 1
+    assert "And wind?" not in [question for question, _ in crew.calls]  # never started
+
+
+def test_no_daily_limit_by_default(client: TestClient) -> None:
+    for n in range(3):
+        response = client.post("/research", json={"question": f"Question {n}?", "depth": "quick"})
+        assert response.status_code == 202

@@ -185,10 +185,15 @@ def test_log_lines_inside_a_span_carry_the_trace_id(capsys: pytest.CaptureFixtur
     assert "trace_id" not in outside
 
 
-def test_trace_url() -> None:
-    settings = Settings(langfuse_ui_url="http://localhost:3000/")
-    assert observability.trace_url(settings, "abc") == "http://localhost:3000/trace/abc"
+def test_trace_url_links_the_trace_inside_its_project() -> None:
+    settings = Settings(langfuse_ui_url="http://localhost:3000/", langfuse_init_project_id="rc")
+    assert observability.trace_url(settings, "abc") == "http://localhost:3000/project/rc/traces/abc"
     assert observability.trace_url(settings, None) is None
+
+
+def test_no_trace_url_without_a_project_id() -> None:
+    # Langfuse 4's /trace/<id> shortcut shows "Trace not found": no link beats a broken one.
+    assert observability.trace_url(Settings(), "abc") is None
 
 
 def test_flush_reaches_the_client(propagated: list[dict[str, Any]]) -> None:

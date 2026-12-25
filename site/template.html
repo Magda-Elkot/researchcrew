@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- Template for the static demo page. scripts/build_site.py fills the double-brace placeholders and writes
+     site/index.html (git-ignored, built by .github/workflows/pages.yml). Edit this file, not index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResearchCrew: a multi-agent research assistant with MCP</title>
+<meta name="description" content="Five CrewAI agents answer research questions in English or Arabic with cited reports; every piece of evidence comes through the Model Context Protocol.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>ResearchCrew</h1>
+  <p class="tagline">A multi-agent research assistant that answers questions in <strong>English or Arabic</strong> with a cited report, where every piece of evidence comes from a tool reached through the <strong>Model Context Protocol</strong>.</p>
+  <nav>
+    <a href="{{REPO_URL}}">Source code</a>
+    <a href="#examples">Example reports</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#evaluation">Evaluation</a>
+  </nav>
+</header>
+
+<main>
+<section>
+  <h2>What it does</h2>
+  <p>A question goes to a crew of five agents: a <strong>Planner</strong> splits it into sub-questions, a <strong>Researcher</strong> answers each one with MCP tools only, an <strong>Analyst</strong> merges and checks the evidence, a <strong>Writer</strong> produces the report, and a <strong>Reviewer</strong> can send it back once for fixes.</p>
+  <p>LLMs write fluent answers with confident, invented sources. Here, traceability is a hard rule:</p>
+  <ul>
+    <li>evidence may only come from an MCP tool called during the run;</li>
+    <li>each quote is checked in Python against the raw tool output, and anything that doesn't match is dropped;</li>
+    <li>every sentence of the report carries a <code>[n]</code> citation that must resolve to checked evidence;</li>
+    <li>a sub-question without evidence is reported as such, never filled from the model's memory.</li>
+  </ul>
+  <p>It runs on free tiers: Groq (<code>gpt-oss-120b</code>) for the LLM, Tavily for web search, a self-hosted Langfuse for tracing. A quick report costs about $0.01–0.02.</p>
+</section>
+
+{{MEDIA}}
+
+<section id="examples">
+  <h2>Example reports</h2>
+  <p>The same question, asked in English and in Arabic, answered by the real system from its PDF library. The Arabic question finds English passages because the embedding model (bge-m3) is multilingual. Open a citation's "Quote" to see the exact text it was checked against.</p>
+  {{EXAMPLES}}
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <p>A Streamlit UI and a FastAPI backend (background jobs on SQLite, live progress over Server-Sent Events) run the CrewAI pipeline. The agents reach all their tools through MCP: <strong>docs-mcp</strong>, a server built for this project with the official MCP Python SDK (semantic search over PDFs in Qdrant), plus ready-made servers for Tavily web search and read-only file access.</p>
+  {{DIAGRAMS}}
+</section>
+
+<section id="evaluation">
+  <h2>Evaluation</h2>
+  <p>26 research questions (15 English, 11 Arabic) run in two configurations, sequential and hierarchical. Citation coverage is checked automatically; faithfulness and completeness are scored by a different model (Gemini) to avoid self-grading. Free-tier limits allow about 4 reports a day, so the full run takes about two weeks.</p>
+  {{EVAL}}
+  <p><a href="{{REPO_URL}}/blob/main/evals/results.md">Full results</a> (per language and per question) · <a href="{{REPO_URL}}#limitations">Limitations</a></p>
+</section>
+</main>
+
+<footer>
+  <p>Built with CrewAI, the MCP Python SDK, FastAPI, Streamlit, Qdrant and Langfuse. Example reports quote IRENA, <em>Renewable energy markets: GCC 2023</em> (free use with attribution). <a href="{{REPO_URL}}">github.com/Magda-Elkot/researchcrew</a></p>
+</footer>
+
+<script type="module">
+  import mermaid from "{{MERMAID_URL}}";
+  // Diagrams fit the page width (SVG, so they stay sharp when zoomed in), like on GitHub.
+  mermaid.initialize({ startOnLoad: true, securityLevel: "strict", theme: "neutral" });
+</script>
+</body>
+</html>

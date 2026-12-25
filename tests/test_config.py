@@ -177,3 +177,14 @@ def test_every_setting_is_documented_in_env_example() -> None:
     documented = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", example, re.MULTILINE))
     fields = {*Settings.model_fields, *FrontendSettings.model_fields}
     assert {name.upper() for name in fields} - documented == set()
+
+
+def test_max_runs_per_day_defaults_to_no_limit_and_rejects_negatives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert Settings().max_runs_per_day == 0
+    monkeypatch.setenv("MAX_RUNS_PER_DAY", "4")
+    assert Settings().max_runs_per_day == 4
+    monkeypatch.setenv("MAX_RUNS_PER_DAY", "-1")
+    with pytest.raises(ValidationError):
+        Settings()

@@ -6,6 +6,7 @@ write and review; every piece of evidence comes from a tool reached through the
 **Model Context Protocol (MCP)**, including a custom MCP server, **docs-mcp**, that searches a
 multilingual PDF library.
 
+**Demo page:** https://magda-elkot.github.io/researchcrew/ (example reports, diagrams, eval results; no keys needed).
 **Example output:** the same question answered in [English](examples/en-gcc-renewable-drivers.md)
 and [Arabic](examples/ar-gcc-renewable-drivers.md), with the full JSON and how to trace a claim
 to its quote in [examples/](examples/README.md).
@@ -159,7 +160,9 @@ curl localhost:8000/research/<id>              # status, report, citations, toke
 make langfuse-env && make langfuse-up
 ```
 
-Every variable is documented in [.env.example](.env.example). Development: `make check` runs lint
+Every variable is documented in [.env.example](.env.example). To show the running system to
+someone else through a temporary public link (with a daily run limit protecting your keys), see
+[docs/deploy.md](docs/deploy.md). Development: `make check` runs lint
 (ruff), type checks (mypy, strict) and the tests (pytest, all LLM and API calls mocked), as CI
 does on every push.
 
@@ -169,9 +172,7 @@ With Langfuse keys set, every run is one trace with spans for each crew, agent, 
 call, including tokens, cost and latency, tagged with depth, model, process and app version. The
 API returns the trace link with the result, and evaluation scores are attached to the traces.
 
-<!-- Langfuse screenshot: save it as docs/assets/langfuse-trace.png, then uncomment.
-![One research run in Langfuse: crews, agents, LLM and tool spans](docs/assets/langfuse-trace.png)
--->
+![One research run in Langfuse: eval scores on the trace, crews, agents, LLM calls and tool spans with time and cost](docs/assets/langfuse-trace.png)
 
 ## Evaluation
 
@@ -245,5 +246,4 @@ docs/                plan and phase notes;  DECISIONS.md: every design decision 
 - Give the hierarchical Writer the evidence items directly, then re-measure.
 - Page numbers in citations, and one reference entry per document.
 - More documents per topic, including Arabic energy sources.
-- A static demo page with the example reports, and a short-lived live demo
-  through a free Cloudflare quick tunnel.
+- A demo GIF and a Langfuse trace screenshot for this README and the demo page.

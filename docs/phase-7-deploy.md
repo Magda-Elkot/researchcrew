@@ -1,6 +1,7 @@
 # Phase 7 — Deployment and README
 
-**Status:** high-level. This gets a detailed plan when the phase starts. [Back to master plan](PLAN.md)
+**Status:** in progress (2026-12-25): README, `examples/`, daily run limit (#117) and
+`docs/deploy.md` with `make ui-tunnel` done; static page, screenshot, GIF and final results to do. [Back to master plan](PLAN.md)
 
 ## Goal
 **Free tools only, no card** (DECISIONS #48–50). A public **static** demo page (HF static Space or

@@ -135,10 +135,16 @@ def traced_run(
 
 
 def trace_url(settings: Settings, trace_id: str | None) -> str | None:
-    """A browser link to the trace (Langfuse redirects /trace/<id> to the project's page)."""
-    if not trace_id:
+    """A browser link to the trace's page in its Langfuse project.
+
+    Langfuse 4 answers the short /trace/<id> link with "Trace not found", so the link names the
+    project (DECISIONS #119). Without a known project id there is no link, rather than a broken
+    one. Built from LANGFUSE_UI_URL, not the SDK's base URL: inside Docker that is an address
+    only containers can reach."""
+    if not trace_id or not settings.langfuse_init_project_id:
         return None
-    return f"{settings.langfuse_ui_url.rstrip('/')}/trace/{trace_id}"
+    base = settings.langfuse_ui_url.rstrip("/")
+    return f"{base}/project/{settings.langfuse_init_project_id}/traces/{trace_id}"
 
 
 def score_trace(trace_id: str | None, name: str, value: float, comment: str = "") -> None:

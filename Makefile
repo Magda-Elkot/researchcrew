@@ -1,5 +1,5 @@
 # Shortcuts for common tasks. Run `make <target>`.
-.PHONY: install lint format typecheck test check up down ingest docs-mcp api frontend langfuse-env langfuse-up langfuse-down inspect demo-prepare demo-build demo-run demo-tunnel eval eval-report eval-daily
+.PHONY: install lint format typecheck test check up down ingest docs-mcp api frontend langfuse-env langfuse-up langfuse-down inspect demo-prepare demo-build demo-run demo-tunnel eval eval-report eval-daily ui-tunnel site
 
 install:  ## Install all dependency groups into .venv
 	uv sync --all-groups
@@ -62,6 +62,19 @@ demo-run:  ## Phase 2b: run it like a 2-vCPU host (2 CPUs, 4 GB, uid 1000) on :7
 
 demo-tunnel:  ## Phase 2b: TEMPORARY free public https link to the demo on :7860 (needs cloudflared; Ctrl+C stops it)
 	cloudflared tunnel --url http://localhost:7860
+
+ui-tunnel:  ## Phase 7: TEMPORARY public https link to the full UI (needs `make up`, cloudflared, MAX_RUNS_PER_DAY > 0 in the running api; Ctrl+C stops it)
+	@limit=$$(docker compose exec -T api printenv MAX_RUNS_PER_DAY 2>/dev/null || true); \
+	if [ -z "$$limit" ] || [ "$$limit" = "0" ]; then \
+		echo "Refusing to open a public tunnel: the running api has no MAX_RUNS_PER_DAY limit."; \
+		echo "Set e.g. MAX_RUNS_PER_DAY=4 in .env, run 'docker compose up -d api', then try again."; \
+		exit 1; \
+	fi; \
+	echo "api limit: $$limit research runs per 24 hours. Starting the tunnel (Ctrl+C stops it)..."; \
+	cloudflared tunnel --url http://localhost:$${FRONTEND_HOST_PORT:-8501}
+
+site:  ## Phase 7: build the static demo page site/index.html (README diagrams, examples/, evals/results.md)
+	uv run python scripts/build_site.py
 
 eval:  ## Phase 6: run the eval dataset (resumable; stops at Groq's daily limit, run again next day) -> evals/results.md
 	LANGFUSE_TRACING_ENVIRONMENT=eval uv run python -m evals.run

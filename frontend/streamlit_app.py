@@ -6,7 +6,8 @@ this folder first on `sys.path`, and `import app` would then find this page, not
 Streamlit reruns this script on every interaction; the current job id lives in
 `st.session_state`. Report text comes from models and web pages, so it is shown with
 Streamlit's Markdown, which escapes raw HTML; Arabic is set right-to-left with CSS on a keyed
-container, not with HTML inside the report (DECISIONS #89).
+container, not with HTML inside the report (DECISIONS #89). When the API's daily run limit is
+reached, the page shows the pre-generated example reports instead (DECISIONS #117).
 """
 
 from typing import Any
@@ -15,7 +16,13 @@ import httpx
 import streamlit as st
 
 from app.log import get_logger
-from frontend.client import FINAL_EVENTS, ApiClient, FrontendSettings
+from frontend.client import (
+    FINAL_EVENTS,
+    ApiClient,
+    FrontendSettings,
+    LimitReached,
+    load_examples,
+)
 
 logger = get_logger(__name__)
 
@@ -33,7 +40,11 @@ ICONS = {
 RTL_CSS = """<style>
 .st-key-report-rtl { direction: rtl; text-align: right; }
 .st-key-report-rtl ol, .st-key-report-rtl ul { padding-right: 1.5em; padding-left: 0; }
+[class*="st-key-example-rtl-"] { direction: rtl; text-align: right; }
+[class*="st-key-example-rtl-"] ol, [class*="st-key-example-rtl-"] ul {
+  padding-right: 1.5em; padding-left: 0; }
 </style>"""
+LANGUAGE_NAMES = {"en": "English", "ar": "Arabic"}
 
 
 @st.cache_resource
@@ -84,6 +95,21 @@ def show_result(job: dict[str, Any]) -> None:
     )
 
 
+def show_examples(message: str) -> None:
+    st.info(f"{message} Meanwhile, here are reports the system produced earlier.")
+    examples = load_examples(FrontendSettings().examples_dir)
+    if not examples:
+        return
+    tabs = st.tabs([f"{LANGUAGE_NAMES.get(e.language, e.language)} example" for e in examples])
+    for number, (tab, example) in enumerate(zip(tabs, examples, strict=True)):
+        with tab:
+            st.caption(example.question)
+            rtl = example.language == "ar"
+            key = f"example-rtl-{number}" if rtl else f"example-{number}"  # keys must be unique
+            with st.container(key=key, border=True):
+                st.markdown(example.markdown)  # raw HTML stays escaped
+
+
 def main() -> None:
     st.set_page_config(page_title="ResearchCrew", page_icon="🔎")
     st.markdown(RTL_CSS, unsafe_allow_html=True)
@@ -100,6 +126,10 @@ def main() -> None:
         else:
             try:
                 st.session_state["job_id"] = api().start(question, depth or "quick")
+            except LimitReached as exc:
+                logger.info("daily run limit reached")
+                show_examples(str(exc))
+                return
             except httpx.HTTPError as exc:
                 logger.warning("could not start a job", extra={"error": str(exc)})
                 st.error(f"Could not reach the API at {FrontendSettings().api_url}: {exc}")

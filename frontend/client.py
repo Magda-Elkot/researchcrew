@@ -1,18 +1,24 @@
 """The frontend's HTTP client for the ResearchCrew API (no Streamlit code, so it is testable).
 
 `follow` reads the SSE stream of a job and reconnects with `Last-Event-ID` if the connection
-drops, so the progress feed neither stops nor repeats events.
+drops, so the progress feed neither stops nor repeats events. When the API's daily run limit
+is used up (HTTP 429, DECISIONS #117), `start` raises `LimitReached` and the page shows the
+pre-generated reports from `load_examples` instead.
 """
 
 import json
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from itertools import chain
+from pathlib import Path
 from typing import Any
 
 import httpx
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.agents.report import to_markdown
 from app.log import get_logger
+from app.schemas import Report
 
 logger = get_logger(__name__)
 
@@ -26,6 +32,37 @@ class FrontendSettings(BaseSettings):
 
     # Where the frontend reaches the API (compose sets http://api:8000).
     api_url: str = "http://127.0.0.1:8000"
+    # Pre-generated reports shown when the API's daily run limit is reached.
+    examples_dir: str = "examples"
+
+
+class LimitReached(Exception):
+    """POST /research answered 429: the API's runs-per-24-hours limit is used up."""
+
+
+@dataclass(frozen=True)
+class Example:
+    question: str
+    language: str
+    markdown: str
+
+
+def load_examples(folder: str | Path) -> list[Example]:
+    """The example reports (`*.json` results of real runs) in `folder`, English first.
+
+    Rendered with the API's own `to_markdown`, without the HTML RTL wrapper: the page sets the
+    direction itself. A file that can't be read is skipped (logged), never shown half-broken."""
+    examples = []
+    for path in sorted(Path(folder).glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            report = Report.model_validate(data["report"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:  # incl. ValidationError
+            logger.warning("example skipped", extra={"path": str(path), "error": str(exc)[:200]})
+            continue
+        markdown = to_markdown(report, rtl_wrapper=False)
+        examples.append(Example(str(data.get("question", "")), report.language, markdown))
+    return sorted(examples, key=lambda example: example.language != "en")
 
 
 def parse_sse(lines: Iterable[str]) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -49,6 +86,12 @@ class ApiClient:
 
     def start(self, question: str, depth: str) -> str:
         response = self.http.post("/research", json={"question": question, "depth": depth})
+        if response.status_code == 429:
+            try:
+                detail = str(response.json()["detail"])
+            except (ValueError, KeyError, TypeError):
+                detail = "The daily limit of research runs is reached."
+            raise LimitReached(detail)
         response.raise_for_status()
         job_id: str = response.json()["job_id"]
         return job_id

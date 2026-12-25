@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     # Crew runs at the same time. Keep 1 on free tiers: runs share one tokens-per-minute limit,
     # and the LLM pacing is process-wide (DECISIONS #86).
     max_concurrent_jobs: int = Field(default=1, ge=1)
+    # Research runs the API accepts per rolling 24 hours, counted over all clients; 0 = no limit.
+    # Set it (e.g. 4) before sharing the UI through a tunnel: it protects the API keys (#117).
+    max_runs_per_day: int = Field(default=0, ge=0)
     # How often the SSE stream checks the database for new events.
     sse_poll_interval_s: float = Field(default=0.5, gt=0)
     # Extra seconds after RUN_TIMEOUT_S before a still-running job is marked failed.
@@ -103,6 +106,9 @@ class Settings(BaseSettings):
     langfuse_base_url: str = "http://localhost:3000"
     # Where *you* open Langfuse in the browser: used for the trace links the API returns.
     langfuse_ui_url: str = "http://localhost:3000"
+    # The Langfuse project the traces go to (self-hosted: created with this id at first start).
+    # Trace links need it: Langfuse 4 has no working /trace/<id> shortcut (DECISIONS #119).
+    langfuse_init_project_id: str | None = None
     langfuse_tracing_environment: str = "dev"
 
     # --- Evaluation (Phase 6) ---

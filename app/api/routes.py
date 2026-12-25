@@ -1,6 +1,7 @@
 """Research endpoints: start a job, read it, follow its progress with Server-Sent Events.
 
-- `POST /research` stores a `queued` job and hands it to the runner (202 + job id).
+- `POST /research` stores a `queued` job and hands it to the runner (202 + job id), or answers
+  429 with `Retry-After` when MAX_RUNS_PER_DAY is used up (DECISIONS #117).
 - `GET /research/{id}` returns status, report (also as Markdown), citations, usage, cost.
 - `GET /research/{id}/events` streams the job's `ProgressEvent`s as SSE (`id:` = event number,
   so a reconnecting client resumes with `Last-Event-ID`); the stream ends with the final event.
@@ -18,12 +19,14 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.agents.pipeline import RunResult
 from app.agents.report import to_markdown
-from app.api.jobs import TERMINAL_STATUSES, JobRecord, JobStore
+from app.api.jobs import TERMINAL_STATUSES, DailyLimitReached, JobRecord, JobStore
 from app.api.runner import FINAL_EVENTS, JobRunner
 from app.config import Settings
+from app.log import get_logger
 from app.observability import trace_url
 from app.schemas import Depth, JobCreated, JobResult, ResearchRequest
 
+logger = get_logger(__name__)
 router = APIRouter(prefix="/research", tags=["research"])
 
 
@@ -70,9 +73,21 @@ JobDep = Annotated[JobRecord, Depends(_job)]
 
 @router.post("", status_code=202)
 def create_job(
-    body: ResearchRequest, store: StoreDep, runner: Annotated[JobRunner, Depends(_runner)]
+    body: ResearchRequest,
+    store: StoreDep,
+    runner: Annotated[JobRunner, Depends(_runner)],
+    request: Request,
 ) -> JobCreated:
-    job_id = store.create(body.question, body.depth)
+    try:
+        job_id = store.create(body.question, body.depth, _settings(request).max_runs_per_day)
+    except DailyLimitReached as exc:
+        hours = max(1, round(exc.retry_after_s / 3600))
+        logger.warning("daily run limit reached", extra={"limit": exc.limit})
+        raise HTTPException(
+            status_code=429,
+            detail=f"{exc} Try again in about {hours} h.",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from exc
     runner.submit(job_id, body.question, body.depth)
     return JobCreated(job_id=job_id)
 

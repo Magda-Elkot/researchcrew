@@ -9,7 +9,7 @@ import httpx
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from frontend.client import ApiClient, parse_sse
+from frontend.client import ApiClient, LimitReached, load_examples, parse_sse
 
 APP = str(Path(__file__).parents[1] / "frontend" / "streamlit_app.py")
 
@@ -147,3 +147,58 @@ def test_no_frontend_file_shadows_a_project_package() -> None:
     # package for every import (this broke the page once; pytest had `app` imported already).
     folder = Path(APP).parent
     assert not any((folder / f"{name}.py").exists() for name in ("app", "mcp_servers"))
+
+
+# --- the daily run limit (DECISIONS #117) -------------------------------------------
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+
+
+def test_start_turns_429_into_limit_reached() -> None:
+    detail = "The limit of 4 research runs per 24 hours is reached. Try again in about 5 h."
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"detail": detail}, headers={"Retry-After": "18000"})
+
+    client = ApiClient("http://api", transport=httpx.MockTransport(handle))
+    with pytest.raises(LimitReached, match="Try again in about 5 h"):
+        client.start("q", "quick")
+
+
+def test_start_429_without_a_json_body_still_explains() -> None:
+    client = ApiClient("http://api", transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    with pytest.raises(LimitReached, match="daily limit"):
+        client.start("q", "quick")
+
+
+def test_load_examples_reads_the_shipped_reports_english_first() -> None:
+    examples = load_examples(EXAMPLES)
+    assert [example.language for example in examples] == ["en", "ar"]
+    assert examples[0].question.startswith("What is driving renewable energy")
+    assert examples[1].markdown.startswith("# ")
+    assert "<div" not in examples[1].markdown  # the page sets RTL itself; no report HTML
+
+
+def test_load_examples_skips_unreadable_files(tmp_path: Path) -> None:
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "no-report.json").write_text('{"question": "q"}', encoding="utf-8")
+    assert load_examples(tmp_path) == []
+    assert load_examples(tmp_path / "missing") == []
+
+
+def test_limit_reached_shows_the_examples(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(self: ApiClient, question: str, depth: str) -> str:
+        raise LimitReached("The limit of 4 research runs per 24 hours is reached.")
+
+    monkeypatch.setattr(ApiClient, "start", refuse)
+    monkeypatch.setenv("EXAMPLES_DIR", str(EXAMPLES))
+    page = AppTest.from_file(APP).run()
+    page.text_area[0].input("What is solar PV?")
+    page.button[0].click().run()
+    assert not page.exception
+    assert "limit of 4 research runs" in page.info[0].value
+    assert [tab.label for tab in page.tabs] == ["English example", "Arabic example"]
+    reports = [m for m in page.markdown if m.value.startswith("# ")]
+    assert len(reports) == 2
+    assert all(report.proto.allow_html is False for report in reports)
+    assert "job_id" not in page.session_state
