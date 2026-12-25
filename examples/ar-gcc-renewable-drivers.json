@@ -1,0 +1,184 @@
+{
+  "job_id": "2730d8e1e97b",
+  "status": "completed",
+  "report": {
+    "title": "العوامل الدافعة لنشر الطاقة المتجددة في دول مجلس التعاون الخليجي",
+    "language": "ar",
+    "executive_summary": "إن انخفاض تكلفة الطاقة الشمسية جعلها تنافسية مع جميع تقنيات الطاقة الأخرى، مما يعزز قرارات الاستثمار في الطاقة المتجددة في دول مجلس التعاون الخليجي[1]. ومع ذلك، لا يزال الاعتماد الأساسي للمنطقة على عائدات الوقود الأحفوري يؤثر على سياسات واستثمارات الطاقة المتجددة[2]. يساهم الوعي العام والالتزام بالتحول المناخي في تعزيز نشر الطاقة المتجددة في دول الخليج[3]. بالإضافة إلى ذلك، تُعزز مشاركة المجتمع والالتزام المناخي تبني مشاريع الطاقة المتجددة في المنطقة[4].",
+    "sections": [
+      {
+        "heading": "السؤال الفرعي 1: السياسات الحكومية والمبادرات التنظيمية",
+        "body_markdown": "لم يتم العثور على أدلة في البيانات المتاحة حول السياسات الحكومية أو المبادرات التنظيمية التي تعزز تطوير الطاقة المتجددة في دول الخليج."
+      },
+      {
+        "heading": "السؤال الفرعي 2: العوامل الاقتصادية",
+        "body_markdown": "انخفاض تكلفة الطاقة الشمسية جعلتها تنافسية مع جميع تقنيات الطاقة الأخرى، مما يعزز قرارات الاستثمار في الطاقة المتجددة في دول مجلس التعاون الخليجي[1]. كما أن ثروة دول مجلس التعاون الخليجي تعتمد في المقام الأول على عائدات الوقود الأحفوري، وهو ما يؤثر على سياسات واستثمارات الطاقة المتجددة في المنطقة[2]."
+      },
+      {
+        "heading": "السؤال الفرعي 3: العوامل الاجتماعية والبيئية",
+        "body_markdown": "الوعي العام والالتزام بالتحول المناخي يدعمان نشر الطاقة المتجددة في دول مجلس التعاون الخليجي[3]. ومشاركة المجتمع والالتزام بالتحول المناخي تُعزز تبني مشاريع الطاقة المتجددة في دول الخليج[4]."
+      }
+    ],
+    "citations": [
+      {
+        "number": 1,
+        "source": "irena-renewable-energy-markets-gcc-2023-en",
+        "title": "IRENA Renewable Energy Markets GCC 2023",
+        "evidence_id": "sq2-e1"
+      },
+      {
+        "number": 2,
+        "source": "irena-renewable-energy-markets-gcc-2023-en",
+        "title": "IRENA Renewable Energy Markets GCC 2023",
+        "evidence_id": "sq2-e2"
+      },
+      {
+        "number": 3,
+        "source": "irena-renewable-energy-markets-gcc-2023-en",
+        "title": "IRENA Renewable Energy Markets GCC 2023",
+        "evidence_id": "sq3-e1"
+      },
+      {
+        "number": 4,
+        "source": "irena-renewable-energy-markets-gcc-2023-en",
+        "title": "IRENA Renewable Energy Markets GCC 2023",
+        "evidence_id": "sq3-e2"
+      }
+    ],
+    "unanswered_sub_question_ids": [
+      "sq1"
+    ]
+  },
+  "citations": [
+    {
+      "number": 1,
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "title": "IRENA Renewable Energy Markets GCC 2023",
+      "evidence_id": "sq2-e1"
+    },
+    {
+      "number": 2,
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "title": "IRENA Renewable Energy Markets GCC 2023",
+      "evidence_id": "sq2-e2"
+    },
+    {
+      "number": 3,
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "title": "IRENA Renewable Energy Markets GCC 2023",
+      "evidence_id": "sq3-e1"
+    },
+    {
+      "number": 4,
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "title": "IRENA Renewable Energy Markets GCC 2023",
+      "evidence_id": "sq3-e2"
+    }
+  ],
+  "token_usage": {
+    "prompt_tokens": 47106,
+    "completion_tokens": 5933,
+    "total_tokens": 53039
+  },
+  "cost_usd": 0.010626,
+  "latency_s": 428.3,
+  "error": null,
+  "question": "ما الذي يدفع نشر الطاقة المتجددة في دول مجلس التعاون الخليجي؟",
+  "depth": "quick",
+  "model": "groq/openai/gpt-oss-120b",
+  "plan": {
+    "question": "ما الذي يدفع نشر الطاقة المتجددة في دول مجلس التعاون الخليجي؟",
+    "language": "ar",
+    "sub_questions": [
+      {
+        "id": "sq1",
+        "text": "ما هي السياسات الحكومية والمبادرات التنظيمية التي تعزز تطوير الطاقة المتجددة في دول الخليج؟",
+        "rationale": "تحديد الإطار التنظيمي يوضح الدعم المؤسسي الذي يدفع انتشار الطاقة المتجددة."
+      },
+      {
+        "id": "sq2",
+        "text": "كيف تؤثر العوامل الاقتصادية مثل أسعار النفط وتكاليف الطاقة المتجددة على قرارات الاستثمار في دول مجلس التعاون الخليجي؟",
+        "rationale": "العوامل الاقتصادية هي محرك أساسي لتحديد جدوى ومكافأة الاستثمار في مصادر الطاقة النظيفة."
+      },
+      {
+        "id": "sq3",
+        "text": "ما هو الدور الذي تلعبه العوامل الاجتماعية والبيئية، بما في ذلك الوعي العام والالتزام بالتحول المناخي، في تعزيز نشر الطاقة المتجددة؟",
+        "rationale": "العوامل الاجتماعية والبيئية تكمل الدوافع الحكومية والاقتصادية وتسرّع تبني التقنيات المتجددة."
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "sq2-e1",
+      "sub_question_id": "sq2",
+      "claim": "انخفاض تكلفة الطاقة الشمسية جعلتها تنافسية مع جميع تقنيات الطاقة الأخرى، مما يعزز قرارات الاستثمار في الطاقة المتجددة في دول مجلس التعاون الخليجي.",
+      "snippet": "record‑breaking auction prices for solar photovoltaic (PV) and concentrated solar power, making solar PV cost‑competitive with all other energy technologies in the region.",
+      "source_type": "doc",
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "retrieved_at": "2026-11-16T09:30:54.983539Z"
+    },
+    {
+      "id": "sq2-e2",
+      "sub_question_id": "sq2",
+      "claim": "تعتمد ثروة دول مجلس التعاون الخليجي في المقام الأول على عائدات الوقود الأحفوري، وهو ما يؤثر على سياسات واستثمارات الطاقة المتجددة.",
+      "snippet": "the lion’s share of the region’s modern‑day wealth derived from its fossil fuel endowments.",
+      "source_type": "doc",
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "retrieved_at": "2026-11-16T09:30:54.983563Z"
+    },
+    {
+      "id": "sq3-e1",
+      "sub_question_id": "sq3",
+      "claim": "الوعي العام والالتزام بالتحول المناخي يدعمان نشر الطاقة المتجددة في دول مجلس التعاون الخليجي.",
+      "snippet": "This month, energy, climate and development champions from around the world gather at COP28 in the United Arab Emirates (UAE) to discuss how to avert the global climate crisis. In our World Energy Transitions Outlook we have shown that there is a need to radically transform the way we produce and us",
+      "source_type": "doc",
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "retrieved_at": "2026-11-16T09:31:56.472636Z"
+    },
+    {
+      "id": "sq3-e2",
+      "sub_question_id": "sq3",
+      "claim": "مشاركة المجتمع والالتزام بالتحول المناخي تُعزز تبني مشاريع الطاقة المتجددة في دول الخليج.",
+      "snippet": "The UAE and fellow countries of the Gulf Cooperation Council (GCC) owe their economic development and prosperity to fossil f",
+      "source_type": "doc",
+      "source": "irena-renewable-energy-markets-gcc-2023-en",
+      "retrieved_at": "2026-11-16T09:31:56.472663Z"
+    }
+  ],
+  "evidence_dropped": 1,
+  "findings": [
+    {
+      "id": "f1",
+      "statement": "انخفاض تكلفة الطاقة الشمسية جعلتها تنافسية مع جميع تقنيات الطاقة الأخرى، مما يعزز قرارات الاستثمار في الطاقة المتجددة في دول مجلس التعاون الخليجي.",
+      "evidence_ids": [
+        "sq2-e1"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "f2",
+      "statement": "تعتمد ثروة دول مجلس التعاون الخليجي في المقام الأول على عائدات الوقود الأحفوري، وهو ما يؤثر على سياسات واستثمارات الطاقة المتجددة.",
+      "evidence_ids": [
+        "sq2-e2"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "f3",
+      "statement": "الوعي العام والالتزام بالتحول المناخي يدعمان نشر الطاقة المتجددة في دول مجلس التعاون الخليجي.",
+      "evidence_ids": [
+        "sq3-e1",
+        "sq3-e2"
+      ],
+      "confidence": "high"
+    }
+  ],
+  "review": {
+    "approved": true,
+    "issues": [],
+    "uncited_claims": []
+  },
+  "revised": false,
+  "remaining_issues": [],
+  "tool_calls": 6
+}

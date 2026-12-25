@@ -1,7 +1,7 @@
 # Progress
 
 ## Current phase
-**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; completeness check finished and tuning stopped (2026-12-22, #114–115). Hierarchical go/no-go passed (2026-12-25, #116): 3 of 3 valid reports, so hierarchical stays the second config. 4 of 52 runs done (sequential q10; hierarchical q01–q03). Next: the daily eval via cron (48 runs left), Phase 7 in parallel.**
+**5 of 7 phases done (1–5, all committed, CI green). Phase 6 in progress: code, dataset and judge done; completeness check finished and tuning stopped (2026-12-22, #114–115). Hierarchical go/no-go passed (2026-12-25, #116): 3 of 3 valid reports, so hierarchical stays the second config. 4 of 52 runs done (sequential q10; hierarchical q01–q03). Next: the daily eval via cron (48 runs left). Phase 7 started 2026-12-25: README with two Mermaid diagrams written; the results table, screenshot and GIF are still to come.**
 
 ## Done
 - 2026-11-13: plan reviewed against SPEC.md. Docs updated: PLAN.md, all phase docs, and the new phase-2b spike. Decisions recorded in DECISIONS.md.
